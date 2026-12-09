@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -56,8 +57,31 @@ func dateRangeAttribute(description string) schema.SingleNestedAttribute {
 	}
 }
 
-func enumValidator(values []string) validator.String {
-	return stringvalidator.OneOf(values...)
+// valueFilterAttribute is a filter that takes several values, which Apple matches with OR. An empty set or an empty element is an error: it would otherwise match every device. allowed, when set, restricts the elements to Apple's documented values.
+func valueFilterAttribute(description string, allowed []string) schema.SetAttribute {
+	elementValidators := []validator.String{stringvalidator.LengthAtLeast(1)}
+	if allowed != nil {
+		elementValidators = append(elementValidators, stringvalidator.OneOf(allowed...))
+	}
+	return schema.SetAttribute{
+		Optional:    true,
+		ElementType: types.StringType,
+		Description: description,
+		Validators: []validator.Set{
+			setvalidator.SizeAtLeast(1),
+			setvalidator.ValueStringsAre(elementValidators...),
+		},
+	}
+}
+
+// toStrings reads a set-of-strings filter attribute, which is null when the filter is not configured.
+func toStrings(ctx context.Context, set types.Set) ([]string, diag.Diagnostics) {
+	if set.IsNull() || set.IsUnknown() {
+		return nil, nil
+	}
+	var values []string
+	diags := set.ElementsAs(ctx, &values, false)
+	return values, diags
 }
 
 // toDateTimeRange reads a range filter attribute, which is null when the range is not configured.

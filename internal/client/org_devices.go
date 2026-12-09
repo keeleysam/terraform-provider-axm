@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -137,13 +138,13 @@ type DateTimeRange struct {
 	GT, GTE, LT, LTE string
 }
 
-// OrgDeviceFilter holds the filters GET /v1/orgDevices accepts (Apple Business API 2.7). Empty fields are not sent. Each string field takes one value as the API documents it (the API also takes comma-separated lists, which this type passes through untouched).
+// OrgDeviceFilter holds the filters GET /v1/orgDevices accepts (Apple Business API 2.7). Empty fields are not sent. The value filters take several values, which QueryParams sorts and joins with commas into the one filter parameter, as Apple documents.
 type OrgDeviceFilter struct {
-	SerialNumber       string
-	ProductFamily      string
-	PurchaseSourceType string
-	OrderNumber        string
-	Status             string
+	SerialNumber       []string
+	ProductFamily      []string
+	PurchaseSourceType []string
+	OrderNumber        []string
+	Status             []string
 	AddedToOrgDateTime DateTimeRange
 	OrderDateTime      DateTimeRange
 }
@@ -156,11 +157,16 @@ func (f OrgDeviceFilter) QueryParams() url.Values {
 			params.Set(key, value)
 		}
 	}
-	set("filter[serialNumber]", f.SerialNumber)
-	set("filter[productFamily]", f.ProductFamily)
-	set("filter[purchaseSourceType]", f.PurchaseSourceType)
-	set("filter[orderNumber]", f.OrderNumber)
-	set("filter[status]", f.Status)
+	setList := func(key string, values []string) {
+		if len(values) > 0 {
+			set(key, strings.Join(slices.Sorted(slices.Values(values)), ","))
+		}
+	}
+	setList("filter[serialNumber]", f.SerialNumber)
+	setList("filter[productFamily]", f.ProductFamily)
+	setList("filter[purchaseSourceType]", f.PurchaseSourceType)
+	setList("filter[orderNumber]", f.OrderNumber)
+	setList("filter[status]", f.Status)
 	for field, r := range map[string]DateTimeRange{"addedToOrgDateTime": f.AddedToOrgDateTime, "orderDateTime": f.OrderDateTime} {
 		set("filter["+field+"][GT]", r.GT)
 		set("filter["+field+"][GTE]", r.GTE)

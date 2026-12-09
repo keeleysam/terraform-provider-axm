@@ -62,16 +62,21 @@ func TestOrgDevicesFilters(t *testing.T) {
 		absent []string
 	}{
 		{name: "no filter", body: ``, want: []string{"IPAD1", "IPAD2", "PHONE1", "MAC1"}},
-		{name: "serial_number", body: `serial_number = "PHONE1"`, want: []string{"PHONE1"}, query: "filter[serialNumber]=PHONE1"},
-		{name: "product_family", body: `product_family = "iPad"`, want: []string{"IPAD1", "IPAD2"}, query: "filter[productFamily]=iPad"},
-		{name: "purchase_source_type", body: `purchase_source_type = "RESELLER"`, want: []string{"IPAD2"}, query: "filter[purchaseSourceType]=RESELLER"},
-		{name: "order_number", body: `order_number = "ORD-200"`, want: []string{"MAC1"}, query: "filter[orderNumber]=ORD-200"},
-		{name: "status", body: `status = "ASSIGNED"`, want: []string{"IPAD1"}, query: "filter[status]=ASSIGNED"},
+		{name: "serial_number", body: `serial_number = ["PHONE1"]`, want: []string{"PHONE1"}, query: "filter[serialNumber]=PHONE1"},
+		{name: "product_family", body: `product_family = ["iPad"]`, want: []string{"IPAD1", "IPAD2"}, query: "filter[productFamily]=iPad"},
+		{name: "purchase_source_type", body: `purchase_source_type = ["RESELLER"]`, want: []string{"IPAD2"}, query: "filter[purchaseSourceType]=RESELLER"},
+		{name: "order_number", body: `order_number = ["ORD-200"]`, want: []string{"MAC1"}, query: "filter[orderNumber]=ORD-200"},
+		{name: "status", body: `status = ["ASSIGNED"]`, want: []string{"IPAD1"}, query: "filter[status]=ASSIGNED"},
+		{name: "two serials", body: `serial_number = ["PHONE1", "MAC1"]`, want: []string{"PHONE1", "MAC1"}, query: "filter[serialNumber]=MAC1,PHONE1"},
+		{name: "two product families", body: `product_family = ["iPhone", "iPad"]`, want: []string{"IPAD1", "IPAD2", "PHONE1"}, query: "filter[productFamily]=iPad,iPhone"},
+		{name: "two statuses", body: `status = ["ASSIGNED", "UNASSIGNED"]`, want: []string{"IPAD1", "IPAD2", "PHONE1", "MAC1"}, query: "filter[status]=ASSIGNED,UNASSIGNED"},
+		{name: "two order numbers", body: `order_number = ["ORD-200", "ORD-100"]`, want: []string{"IPAD2", "MAC1"}, query: "filter[orderNumber]=ORD-100,ORD-200"},
+		{name: "two purchase source types", body: `purchase_source_type = ["APPLE", "RESELLER"]`, want: []string{"IPAD2", "MAC1"}, query: "filter[purchaseSourceType]=APPLE,RESELLER"},
 		{name: "added gt", body: `added_to_org_date_time = { gt = "2024-06-10T00:00:00Z" }`, want: []string{"PHONE1", "MAC1"}, query: "filter[addedToOrgDateTime][GT]=2024-06-10T00:00:00Z"},
 		{name: "added gte and lt", body: `added_to_org_date_time = { gte = "2024-06-10T00:00:00Z", lt = "2025-07-10T00:00:00Z" }`, want: []string{"IPAD2", "PHONE1"}, query: "filter[addedToOrgDateTime][GTE]=2024-06-10T00:00:00Z"},
 		{name: "added lte", body: `added_to_org_date_time = { lte = "2024-06-10T00:00:00Z" }`, want: []string{"IPAD1", "IPAD2"}, query: "filter[addedToOrgDateTime][LTE]=2024-06-10T00:00:00Z"},
 		{name: "order range", body: `order_date_time = { gte = "2025-03-01T00:00:00Z", lte = "2025-05-01T00:00:00Z" }`, want: []string{"IPAD2"}, query: "filter[orderDateTime][LTE]=2025-05-01T00:00:00Z"},
-		{name: "combined", body: "product_family = \"iPad\"\nstatus = \"UNASSIGNED\"", want: []string{"IPAD2"}, query: "filter[status]=UNASSIGNED"},
+		{name: "combined", body: "product_family = [\"iPad\"]\nstatus = [\"UNASSIGNED\"]", want: []string{"IPAD2"}, query: "filter[status]=UNASSIGNED"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -112,9 +117,15 @@ func TestOrgDevicesFilterValidation(t *testing.T) {
 		body string
 		err  string
 	}{
-		{"product_family casing", `product_family = "ipad"`, `product_family`},
-		{"purchase_source_type", `purchase_source_type = "STORE"`, `purchase_source_type`},
-		{"status", `status = "assigned"`, `status`},
+		{"product_family casing", `product_family = ["ipad"]`, `product_family`},
+		{"one bad family among good", `product_family = ["iPad", "Laptop"]`, `Laptop`},
+		{"purchase_source_type", `purchase_source_type = ["STORE"]`, `purchase_source_type`},
+		{"status", `status = ["assigned"]`, `status`},
+		{"empty product_family set", `product_family = []`, `at least 1`},
+		{"empty status set", `status = []`, `at least 1`},
+		{"empty serial set", `serial_number = []`, `at least 1`},
+		{"empty serial element", `serial_number = [""]`, `at least 1`},
+		{"empty order number element", `order_number = [""]`, `at least 1`},
 		{"bad date", `added_to_org_date_time = { gt = "yesterday" }`, `RFC 3339`},
 		{"empty range", `order_date_time = {}`, `at least one`},
 	}
@@ -132,13 +143,24 @@ func TestOrgDevicesFilterValidation(t *testing.T) {
 	}
 }
 
+// TestOrgDevicesFilterEnumsAreDocumented checks every value Apple documents for an enum filter at https://developer.apple.com/documentation/applebusinessapi/get-org-devices is accepted.
 func TestOrgDevicesFilterEnumsAreDocumented(t *testing.T) {
-	// The values Apple lists for each filter at https://developer.apple.com/documentation/applebusinessapi/get-org-devices.
-	for _, v := range []string{"Mac", "iPhone", "iPad", "iPod", "AppleTV", "Watch", "Vision"} {
-		fleet(t)
-		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: acctest.ProviderFactories,
-			Steps:                    []resource.TestStep{{Config: filterConfig(fmt.Sprintf("product_family = %q", v))}},
+	enums := map[string][]string{
+		"product_family":       {"Mac", "iPhone", "iPad", "iPod", "AppleTV", "Watch", "Vision"},
+		"purchase_source_type": {"APPLE", "RESELLER", "MANUALLY_ADDED"},
+		"status":               {"ASSIGNED", "UNASSIGNED"},
+	}
+	for attr, values := range enums {
+		t.Run(attr, func(t *testing.T) {
+			fleet(t)
+			quoted := make([]string, len(values))
+			for i, v := range values {
+				quoted[i] = fmt.Sprintf("%q", v)
+			}
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: acctest.ProviderFactories,
+				Steps:                    []resource.TestStep{{Config: filterConfig(fmt.Sprintf("%s = [%s]", attr, strings.Join(quoted, ", ")))}},
+			})
 		})
 	}
 }
@@ -148,15 +170,15 @@ func TestOrgDevicesDeterministicID(t *testing.T) {
 	fleet(t)
 	config := `
 data "axm_org_devices" "a" {
-  product_family = "iPad"
-  status         = "ASSIGNED"
+  product_family = ["iPad", "iPhone"]
+  status         = ["ASSIGNED"]
 }
 data "axm_org_devices" "b" {
-  status         = "ASSIGNED"
-  product_family = "iPad"
+  status         = ["ASSIGNED"]
+  product_family = ["iPhone", "iPad"]
 }
 data "axm_org_devices" "c" {
-  product_family = "iPad"
+  product_family = ["iPad"]
 }
 data "axm_org_devices" "none" {}
 `

@@ -22,17 +22,22 @@ output "all" {
 
 # Filters combine with AND. This returns the unassigned iPads added since the start of 2025.
 data "axm_org_devices" "new_unassigned_ipads" {
-  product_family = "iPad"
-  status         = "UNASSIGNED"
+  product_family = ["iPad"]
+  status         = ["UNASSIGNED"]
 
   added_to_org_date_time = {
     gte = "2025-01-01T00:00:00Z"
   }
 }
 
+# Several values match with OR. This returns iPhones and iPads.
+data "axm_org_devices" "phones_and_tablets" {
+  product_family = ["iPhone", "iPad"]
+}
+
 # Devices from reseller orders placed in a window.
 data "axm_org_devices" "reseller_q1" {
-  purchase_source_type = "RESELLER"
+  purchase_source_type = ["RESELLER"]
 
   order_date_time = {
     gte = "2025-01-01T00:00:00Z"
@@ -48,11 +53,11 @@ data "axm_org_devices" "reseller_q1" {
 
 - `added_to_org_date_time` (Attributes) Only return devices added to the organization within this range. At least one bound is required. Bounds are RFC 3339 timestamps such as 2025-01-01T00:00:00Z. (see [below for nested schema](#nestedatt--added_to_org_date_time))
 - `order_date_time` (Attributes) Only return devices ordered within this range. At least one bound is required. Bounds are RFC 3339 timestamps such as 2025-01-01T00:00:00Z. (see [below for nested schema](#nestedatt--order_date_time))
-- `order_number` (String) Only return devices from this order number.
-- `product_family` (String) Only return devices of this product family: Mac, iPhone, iPad, iPod, AppleTV, Watch or Vision.
-- `purchase_source_type` (String) Only return devices bought from this kind of purchase source: APPLE, RESELLER or MANUALLY_ADDED.
-- `serial_number` (String) Only return the device with this serial number.
-- `status` (String) Only return devices with this assignment status: ASSIGNED or UNASSIGNED.
+- `order_number` (Set of String) Only return devices from these order numbers.
+- `product_family` (Set of String) Only return devices of these product families: Mac, iPhone, iPad, iPod, AppleTV, Watch or Vision.
+- `purchase_source_type` (Set of String) Only return devices bought from these kinds of purchase source: APPLE, RESELLER or MANUALLY_ADDED.
+- `serial_number` (Set of String) Only return devices with these serial numbers.
+- `status` (Set of String) Only return devices with these assignment statuses: ASSIGNED or UNASSIGNED.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only

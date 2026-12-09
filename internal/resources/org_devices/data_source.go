@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
@@ -34,11 +33,11 @@ type OrgDevicesDataSource struct {
 type OrgDevicesDataSourceModel struct {
 	ID                 types.String     `tfsdk:"id"`
 	Timeouts           timeouts.Value   `tfsdk:"timeouts"`
-	SerialNumber       types.String     `tfsdk:"serial_number"`
-	ProductFamily      types.String     `tfsdk:"product_family"`
-	PurchaseSourceType types.String     `tfsdk:"purchase_source_type"`
-	OrderNumber        types.String     `tfsdk:"order_number"`
-	Status             types.String     `tfsdk:"status"`
+	SerialNumber       types.Set        `tfsdk:"serial_number"`
+	ProductFamily      types.Set        `tfsdk:"product_family"`
+	PurchaseSourceType types.Set        `tfsdk:"purchase_source_type"`
+	OrderNumber        types.Set        `tfsdk:"order_number"`
+	Status             types.Set        `tfsdk:"status"`
 	AddedToOrgDateTime types.Object     `tfsdk:"added_to_org_date_time"`
 	OrderDateTime      types.Object     `tfsdk:"order_date_time"`
 	Devices            []OrgDeviceModel `tfsdk:"devices"`
@@ -86,30 +85,12 @@ func (d *OrgDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 				Description: "Identifier of the data source: a hash of the filter values, so it is the same for the same filters.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
-			"serial_number": schema.StringAttribute{
-				Optional:    true,
-				Description: "Only return the device with this serial number.",
-			},
-			"product_family": schema.StringAttribute{
-				Optional:    true,
-				Description: "Only return devices of this product family: Mac, iPhone, iPad, iPod, AppleTV, Watch or Vision.",
-				Validators:  []validator.String{enumValidator(productFamilies)},
-			},
-			"purchase_source_type": schema.StringAttribute{
-				Optional:    true,
-				Description: "Only return devices bought from this kind of purchase source: APPLE, RESELLER or MANUALLY_ADDED.",
-				Validators:  []validator.String{enumValidator(purchaseSourceTypes)},
-			},
-			"order_number": schema.StringAttribute{
-				Optional:    true,
-				Description: "Only return devices from this order number.",
-			},
-			"status": schema.StringAttribute{
-				Optional:    true,
-				Description: "Only return devices with this assignment status: ASSIGNED or UNASSIGNED.",
-				Validators:  []validator.String{enumValidator(deviceStatuses)},
-			},
+			"timeouts":               timeouts.Attributes(ctx),
+			"serial_number":          valueFilterAttribute("Only return devices with these serial numbers.", nil),
+			"product_family":         valueFilterAttribute("Only return devices of these product families: Mac, iPhone, iPad, iPod, AppleTV, Watch or Vision.", productFamilies),
+			"purchase_source_type":   valueFilterAttribute("Only return devices bought from these kinds of purchase source: APPLE, RESELLER or MANUALLY_ADDED.", purchaseSourceTypes),
+			"order_number":           valueFilterAttribute("Only return devices from these order numbers.", nil),
+			"status":                 valueFilterAttribute("Only return devices with these assignment statuses: ASSIGNED or UNASSIGNED.", deviceStatuses),
 			"added_to_org_date_time": dateRangeAttribute("Only return devices added to the organization within this range."),
 			"order_date_time":        dateRangeAttribute("Only return devices ordered within this range."),
 			"devices": schema.ListNestedAttribute{
@@ -256,18 +237,22 @@ func (d *OrgDevicesDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	}
 	defer cancel()
 
-	filter := client.OrgDeviceFilter{
-		SerialNumber:       data.SerialNumber.ValueString(),
-		ProductFamily:      data.ProductFamily.ValueString(),
-		PurchaseSourceType: data.PurchaseSourceType.ValueString(),
-		OrderNumber:        data.OrderNumber.ValueString(),
-		Status:             data.Status.ValueString(),
-	}
-	var rangeDiags diag.Diagnostics
-	filter.AddedToOrgDateTime, rangeDiags = toDateTimeRange(ctx, data.AddedToOrgDateTime)
-	resp.Diagnostics.Append(rangeDiags...)
-	filter.OrderDateTime, rangeDiags = toDateTimeRange(ctx, data.OrderDateTime)
-	resp.Diagnostics.Append(rangeDiags...)
+	var filter client.OrgDeviceFilter
+	var diags diag.Diagnostics
+	filter.SerialNumber, diags = toStrings(ctx, data.SerialNumber)
+	resp.Diagnostics.Append(diags...)
+	filter.ProductFamily, diags = toStrings(ctx, data.ProductFamily)
+	resp.Diagnostics.Append(diags...)
+	filter.PurchaseSourceType, diags = toStrings(ctx, data.PurchaseSourceType)
+	resp.Diagnostics.Append(diags...)
+	filter.OrderNumber, diags = toStrings(ctx, data.OrderNumber)
+	resp.Diagnostics.Append(diags...)
+	filter.Status, diags = toStrings(ctx, data.Status)
+	resp.Diagnostics.Append(diags...)
+	filter.AddedToOrgDateTime, diags = toDateTimeRange(ctx, data.AddedToOrgDateTime)
+	resp.Diagnostics.Append(diags...)
+	filter.OrderDateTime, diags = toDateTimeRange(ctx, data.OrderDateTime)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

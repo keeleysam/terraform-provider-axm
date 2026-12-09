@@ -567,20 +567,20 @@ func TestGetOrgDeviceActivationLockStatus_NotFound(t *testing.T) {
 
 func TestOrgDeviceFilterQueryParams(t *testing.T) {
 	f := OrgDeviceFilter{
-		SerialNumber:       "SN1",
-		ProductFamily:      "iPad",
-		PurchaseSourceType: "RESELLER",
-		OrderNumber:        "ORD1",
-		Status:             "UNASSIGNED",
+		SerialNumber:       []string{"SN2", "SN1"},
+		ProductFamily:      []string{"iPhone", "iPad"},
+		PurchaseSourceType: []string{"RESELLER", "APPLE"},
+		OrderNumber:        []string{"ORD1"},
+		Status:             []string{"UNASSIGNED", "ASSIGNED"},
 		AddedToOrgDateTime: DateTimeRange{GT: "2025-01-01T00:00:00Z", GTE: "2025-01-02T00:00:00Z", LT: "2025-01-03T00:00:00Z", LTE: "2025-01-04T00:00:00Z"},
 		OrderDateTime:      DateTimeRange{GTE: "2024-06-01T00:00:00Z"},
 	}
 	want := url.Values{
-		"filter[serialNumber]":            {"SN1"},
-		"filter[productFamily]":           {"iPad"},
-		"filter[purchaseSourceType]":      {"RESELLER"},
+		"filter[serialNumber]":            {"SN1,SN2"},
+		"filter[productFamily]":           {"iPad,iPhone"},
+		"filter[purchaseSourceType]":      {"APPLE,RESELLER"},
 		"filter[orderNumber]":             {"ORD1"},
-		"filter[status]":                  {"UNASSIGNED"},
+		"filter[status]":                  {"ASSIGNED,UNASSIGNED"},
 		"filter[addedToOrgDateTime][GT]":  {"2025-01-01T00:00:00Z"},
 		"filter[addedToOrgDateTime][GTE]": {"2025-01-02T00:00:00Z"},
 		"filter[addedToOrgDateTime][LT]":  {"2025-01-03T00:00:00Z"},
