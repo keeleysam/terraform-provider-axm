@@ -23,7 +23,7 @@ var ProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
 }
 
 /*
-UseFake points the provider at s for the rest of the test by setting the AXM_* environment variables with t.Setenv: the fake's API and token URLs, a fake client and key ID, a P-256 private key generated for this test, the business.api scope, and AXM_MAX_REQUESTS_PER_SECOND=1000 so the rate limiter doesn't slow the test down.
+UseFake points the provider at s for the rest of the test by setting the AXM_* environment variables with t.Setenv: the fake's API and token URLs, an empty AXM_ACCESS_TOKEN, a fake client and key ID, a P-256 private key generated for this test, the business.api scope, and AXM_MAX_REQUESTS_PER_SECOND=1000 so the rate limiter doesn't slow the test down.
 
 Run fake-backed tests with resource.UnitTest, which does not need TF_ACC. Because it uses t.Setenv, a test calling UseFake cannot use t.Parallel.
 */
@@ -31,6 +31,7 @@ func UseFake(t *testing.T, s *fakeapple.Server) {
 	t.Helper()
 	t.Setenv("AXM_API_BASE_URL", s.URL)
 	t.Setenv("AXM_TOKEN_URL", s.TokenURL)
+	t.Setenv("AXM_ACCESS_TOKEN", "")
 	t.Setenv("AXM_TEAM_ID", "")
 	t.Setenv("AXM_CLIENT_ID", "BUSINESSAPI.fake-client")
 	t.Setenv("AXM_KEY_ID", "fake-key")

@@ -158,6 +158,15 @@ func (s *Server) ThrottleTokens(n int, retryAfter string) {
 	s.tokenRetryAfter = retryAfter
 }
 
+// IssueToken registers and returns an access token the fake accepts on /v1/ routes without a token request, standing in for a token fetched earlier and supplied to the provider through AXM_ACCESS_TOKEN.
+func (s *Server) IssueToken() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tok := "fake-access-token-" + randomHex(16)
+	s.tokens[tok] = true
+	return tok
+}
+
 // PrivateKeyPEM returns a freshly generated P-256 private key in PEM form, the shape of the key Apple issues for API accounts. The fake accepts assertions signed by any key.
 func PrivateKeyPEM(t testing.TB) string {
 	t.Helper()

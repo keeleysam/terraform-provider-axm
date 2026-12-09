@@ -60,6 +60,7 @@ provider "axm" {
 
 ### Optional
 
+- `access_token` (String, Sensitive) An access token fetched earlier for the same API account, used instead of requesting a new one. Apple's token endpoint throttles an API account for 45 minutes or more after about 20 token requests in 5 minutes, and every provider process requests its own token, so supplying one token to a whole run avoids that. When set, client_id, key_id and private_key are optional; if they are also set and Apple rejects the token (tokens last one hour), the provider fetches its own token once. The `axm-token` command in the provider's source repository (`go run ./cmd/axm-token`) prints one. Can also be set via the AXM_ACCESS_TOKEN environment variable.
 - `client_id` (String) Client ID for Apple Business and School Manager authentication. Can also be set via the AXM_CLIENT_ID environment variable.
 - `key_id` (String) Key ID for the private key. Can also be set via the AXM_KEY_ID environment variable.
 - `max_requests_per_second` (Number) Maximum number of API requests per second the provider sends, shared across all of Terraform's parallel operations. Apple does not document its limits, so the default of 10 is conservative. Rate limited responses (HTTP 429) are retried with backoff, as are transient server errors on requests that are safe to repeat. Can also be set via the AXM_MAX_REQUESTS_PER_SECOND environment variable.

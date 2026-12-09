@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -60,6 +61,8 @@ const (
 	envPrivateKey = "AXM_PRIVATE_KEY"
 	envScope      = "AXM_SCOPE"
 
+	envAccessToken = "AXM_ACCESS_TOKEN"
+
 	envMaxRequestsPerSecond     = "AXM_MAX_REQUESTS_PER_SECOND"
 	defaultMaxRequestsPerSecond = 10
 
@@ -87,6 +90,7 @@ type AxmProviderModel struct {
 	PrivateKey types.String `tfsdk:"private_key"`
 	Scope      types.String `tfsdk:"scope"`
 
+	AccessToken          types.String  `tfsdk:"access_token"`
 	MaxRequestsPerSecond types.Float64 `tfsdk:"max_requests_per_second"`
 }
 
@@ -142,6 +146,11 @@ func (p *AxmProvider) Schema(ctx context.Context, req provider.SchemaRequest, re
 					stringvalidator.OneOf("business.api", "school.api"),
 				},
 			},
+			"access_token": schema.StringAttribute{
+				Optional:    true,
+				Sensitive:   true,
+				Description: "An access token fetched earlier for the same API account, used instead of requesting a new one. Apple's token endpoint throttles an API account for 45 minutes or more after about 20 token requests in 5 minutes, and every provider process requests its own token, so supplying one token to a whole run avoids that. When set, client_id, key_id and private_key are optional; if they are also set and Apple rejects the token (tokens last one hour), the provider fetches its own token once. The `axm-token` command in the provider's source repository (`go run ./cmd/axm-token`) prints one. Can also be set via the AXM_ACCESS_TOKEN environment variable.",
+			},
 			"max_requests_per_second": schema.Float64Attribute{
 				Optional:    true,
 				Description: "Maximum number of API requests per second the provider sends, shared across all of Terraform's parallel operations. Apple does not document its limits, so the default of 10 is conservative. Rate limited responses (HTTP 429) are retried with backoff, as are transient server errors on requests that are safe to repeat. Can also be set via the AXM_MAX_REQUESTS_PER_SECOND environment variable.",
@@ -183,23 +192,28 @@ func (p *AxmProvider) Configure(ctx context.Context, req provider.ConfigureReque
 	if scope == "" {
 		scope = "business.api"
 	}
+	// A token pasted or piped from a file often ends in a newline, which is not valid in an Authorization header.
+	accessToken := strings.TrimSpace(data.AccessToken.ValueString())
+	if accessToken == "" {
+		accessToken = strings.TrimSpace(getenv(envAccessToken))
+	}
 
-	if clientID == "" {
+	var missing []string
+	for _, c := range []struct{ name, value string }{{"client_id", clientID}, {"key_id", keyID}, {"private_key", privateKey}} {
+		if c.value == "" {
+			missing = append(missing, c.name)
+		}
+	}
+	if accessToken == "" && len(missing) > 0 {
 		resp.Diagnostics.AddError(
-			"Missing Client ID",
-			"client_id must be provided either in the provider configuration or via the AXM_CLIENT_ID environment variable.",
+			"Missing Credentials",
+			fmt.Sprintf("Set either access_token (or the AXM_ACCESS_TOKEN environment variable), or all of client_id, key_id and private_key (or the AXM_CLIENT_ID, AXM_KEY_ID and AXM_PRIVATE_KEY environment variables). Missing: %s.", strings.Join(missing, ", ")),
 		)
 	}
-	if keyID == "" {
-		resp.Diagnostics.AddError(
-			"Missing Key ID",
-			"key_id must be provided either in the provider configuration or via the AXM_KEY_ID environment variable.",
-		)
-	}
-	if privateKey == "" {
-		resp.Diagnostics.AddError(
-			"Missing Private Key",
-			"private_key must be provided either in the provider configuration or via the AXM_PRIVATE_KEY environment variable.",
+	if accessToken != "" && len(missing) > 0 && len(missing) < 3 {
+		resp.Diagnostics.AddWarning(
+			"Incomplete Key Credentials",
+			fmt.Sprintf("access_token is set, but the key credentials are incomplete (missing: %s), so the provider cannot fetch its own token if Apple rejects the supplied one.", strings.Join(missing, ", ")),
 		)
 	}
 
@@ -235,13 +249,14 @@ func (p *AxmProvider) Configure(ctx context.Context, req provider.ConfigureReque
 	}
 
 	clientObj, err := client.New(client.ClientOptions{
-		BaseURL:    baseURL,
-		TokenURL:   getenv(envTokenURL),
-		TeamID:     teamID,
-		ClientID:   clientID,
-		KeyID:      keyID,
-		Scope:      scope,
-		PrivateKey: privateKey,
+		BaseURL:     baseURL,
+		TokenURL:    getenv(envTokenURL),
+		AccessToken: accessToken,
+		TeamID:      teamID,
+		ClientID:    clientID,
+		KeyID:       keyID,
+		Scope:       scope,
+		PrivateKey:  privateKey,
 
 		RequestsPerSecond: requestsPerSecond,
 	})

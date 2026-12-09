@@ -32,7 +32,17 @@ const (
 )
 
 // errTokenRateLimited is returned once a token fetch has given up on a rate limited token endpoint.
-var errTokenRateLimited = errors.New("Apple's token endpoint is rate limiting this API account (HTTP 429 Too many requests); wait a few minutes and retry. Each provider process fetches its own token, so many Terraform runs in a short time can trigger this.")
+var errTokenRateLimited = errors.New("Apple's token endpoint is rate limiting this API account (HTTP 429 Too many requests). The throttle can last more than an hour: wait, supply an unexpired token fetched earlier with AXM_ACCESS_TOKEN, or use another API account. Each provider process fetches its own token, so many Terraform runs in a short time can trigger this.")
+
+// errSuppliedTokenRejected is returned once Apple has rejected a supplied access token and there are no key credentials to fetch a new one with.
+var errSuppliedTokenRejected = errors.New("The supplied access token (access_token / AXM_ACCESS_TOKEN) was rejected by Apple; it may have expired (tokens last one hour). Supply a fresh token or configure client_id, key_id and private_key.")
+
+// tokenProvider hands out the bearer token for API requests. invalidate is called with the token Apple rejected with a 401, so the next Token call can return a different one.
+type tokenProvider interface {
+	Token(ctx context.Context) (*oauth2.Token, error)
+	invalidate(stale *oauth2.Token)
+	setLogger(logger Logger)
+}
 
 // ClientConfig holds the credentials and settings required to authenticate with the Apple API.
 type ClientConfig struct {
@@ -122,6 +132,59 @@ func (s *appleTokenSource) invalidate(stale *oauth2.Token) {
 	if s.token == stale {
 		s.token = nil
 	}
+}
+
+/*
+suppliedTokenSource returns an access token supplied by the user (access_token / AXM_ACCESS_TOKEN) without making any token request.
+
+Once Apple rejects the supplied token it is never sent again: Token then delegates to fallback, the key based token source, or returns errSuppliedTokenRejected when there are no key credentials. The switch happens once; later 401s are handled by fallback like any key based client. Its expiry is unknown, so the token's Expiry is zero.
+*/
+type suppliedTokenSource struct {
+	supplied *oauth2.Token
+	fallback *appleTokenSource
+
+	mu       sync.Mutex
+	rejected bool
+}
+
+func newSuppliedTokenSource(accessToken string, fallback *appleTokenSource) *suppliedTokenSource {
+	return &suppliedTokenSource{
+		supplied: &oauth2.Token{AccessToken: accessToken, TokenType: "Bearer"},
+		fallback: fallback,
+	}
+}
+
+func (s *suppliedTokenSource) setLogger(logger Logger) {
+	if s.fallback != nil {
+		s.fallback.setLogger(logger)
+	}
+}
+
+func (s *suppliedTokenSource) Token(ctx context.Context) (*oauth2.Token, error) {
+	s.mu.Lock()
+	rejected := s.rejected
+	s.mu.Unlock()
+
+	if !rejected {
+		return s.supplied, nil
+	}
+	if s.fallback == nil {
+		return nil, errSuppliedTokenRejected
+	}
+	return s.fallback.Token(ctx)
+}
+
+func (s *suppliedTokenSource) invalidate(stale *oauth2.Token) {
+	if stale != s.supplied {
+		if s.fallback != nil {
+			s.fallback.invalidate(stale)
+		}
+		return
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rejected = true
 }
 
 /*

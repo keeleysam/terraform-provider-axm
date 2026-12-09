@@ -302,7 +302,7 @@ func TestTokenGivesUpWithClearError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error once retries ran out")
 	}
-	const want = "Apple's token endpoint is rate limiting this API account (HTTP 429 Too many requests); wait a few minutes and retry. Each provider process fetches its own token, so many Terraform runs in a short time can trigger this."
+	const want = "Apple's token endpoint is rate limiting this API account (HTTP 429 Too many requests). The throttle can last more than an hour: wait, supply an unexpired token fetched earlier with AXM_ACCESS_TOKEN, or use another API account. Each provider process fetches its own token, so many Terraform runs in a short time can trigger this."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("expected error to contain %q, got %q", want, err)
 	}

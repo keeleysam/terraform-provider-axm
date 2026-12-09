@@ -38,7 +38,10 @@ type Logger interface {
 
 // Client represents the Apple Device Management API client.
 type Client struct {
-	httpClient  *http.Client
+	httpClient *http.Client
+	// auth supplies the bearer token for every request: tokenSource itself, or a suppliedTokenSource when an access token was supplied.
+	auth tokenProvider
+	// tokenSource is the key based token source, nil when only an access token was supplied.
 	tokenSource *appleTokenSource
 	baseURL     string
 	scope       string
@@ -124,10 +127,15 @@ type Data struct {
 	Type string `json:"type"`
 }
 
-// ClientOptions configures a Client. BaseURL, TeamID, ClientID, KeyID, Scope and PrivateKey are required; TokenURL defaults to Apple's token endpoint, RequestsPerSecond to 10 and HTTPClient to a client with a 30 second timeout. backoffBase overrides the 2 second initial retry backoff so tests can shrink it.
+/*
+ClientOptions configures a Client. BaseURL and Scope are required, and so is either AccessToken or the key credentials (TeamID, ClientID, KeyID and PrivateKey). TokenURL defaults to Apple's token endpoint, RequestsPerSecond to 10 and HTTPClient to a client with a 30 second timeout. backoffBase overrides the 2 second initial retry backoff so tests can shrink it.
+
+AccessToken is a token fetched earlier, used as the bearer token instead of requesting one. If Apple rejects it and the key credentials are complete, the client fetches its own token once and uses that from then on; without key credentials the rejection is returned as an error.
+*/
 type ClientOptions struct {
 	BaseURL           string
 	TokenURL          string
+	AccessToken       string
 	TeamID            string
 	ClientID          string
 	KeyID             string
@@ -140,6 +148,50 @@ type ClientOptions struct {
 
 // New creates a Client from opts. Access tokens are fetched lazily on the first request and kept in memory only.
 func New(opts ClientOptions) (*Client, error) {
+	hc := opts.HTTPClient
+	if hc == nil {
+		hc = &http.Client{Timeout: 30 * time.Second}
+	}
+
+	var tokenSource *appleTokenSource
+	if opts.AccessToken == "" || hasKeyCredentials(opts) {
+		var err error
+		tokenSource, err = newAppleTokenSource(opts, hc)
+		if err != nil {
+			return nil, err
+		}
+	} else if opts.Scope == "" {
+		return nil, errors.New("invalid config: scope is required")
+	}
+
+	var auth tokenProvider = tokenSource
+	if opts.AccessToken != "" {
+		auth = newSuppliedTokenSource(opts.AccessToken, tokenSource)
+	}
+
+	rps := opts.RequestsPerSecond
+	if rps <= 0 {
+		rps = defaultRequestsPerSecond
+	}
+
+	return &Client{
+		httpClient:  hc,
+		auth:        auth,
+		tokenSource: tokenSource,
+		baseURL:     opts.BaseURL,
+		scope:       opts.Scope,
+		limiter:     newRateLimiter(rps),
+		backoffBase: opts.backoffBase,
+	}, nil
+}
+
+// hasKeyCredentials reports whether opts has everything needed to sign client assertions and fetch tokens.
+func hasKeyCredentials(opts ClientOptions) bool {
+	return opts.TeamID != "" && opts.ClientID != "" && opts.KeyID != "" && opts.PrivateKey != ""
+}
+
+// newAppleTokenSource validates the key credentials in opts and returns a token source for them.
+func newAppleTokenSource(opts ClientOptions, hc *http.Client) (*appleTokenSource, error) {
 	config := &ClientConfig{
 		TeamID:     opts.TeamID,
 		ClientID:   opts.ClientID,
@@ -147,7 +199,6 @@ func New(opts ClientOptions) (*Client, error) {
 		Scope:      opts.Scope,
 		PrivateKey: []byte(opts.PrivateKey),
 	}
-
 	if err := validateConfig(config); err != nil {
 		return nil, fmt.Errorf("invalid config: %w", err)
 	}
@@ -156,27 +207,26 @@ func New(opts ClientOptions) (*Client, error) {
 	if tokenURL == "" {
 		tokenURL = defaultTokenURL
 	}
+	tokenSource := newTokenSource(config, tokenURL, hc)
+	tokenSource.backoffBase = opts.backoffBase
+	return tokenSource, nil
+}
+
+// FetchAccessToken fetches one access token with the key credentials in opts, retrying while Apple's token endpoint rate limits the request, and returns it. opts.AccessToken, BaseURL and RequestsPerSecond are ignored. It is for tools that hand a token to later provider runs through AXM_ACCESS_TOKEN.
+func FetchAccessToken(ctx context.Context, opts ClientOptions) (string, error) {
 	hc := opts.HTTPClient
 	if hc == nil {
 		hc = &http.Client{Timeout: 30 * time.Second}
 	}
-
-	rps := opts.RequestsPerSecond
-	if rps <= 0 {
-		rps = defaultRequestsPerSecond
+	tokenSource, err := newAppleTokenSource(opts, hc)
+	if err != nil {
+		return "", err
 	}
-
-	tokenSource := newTokenSource(config, tokenURL, hc)
-	tokenSource.backoffBase = opts.backoffBase
-
-	return &Client{
-		httpClient:  hc,
-		tokenSource: tokenSource,
-		baseURL:     opts.BaseURL,
-		scope:       opts.Scope,
-		limiter:     newRateLimiter(rps),
-		backoffBase: opts.backoffBase,
-	}, nil
+	token, err := tokenSource.Token(ctx)
+	if err != nil {
+		return "", err
+	}
+	return token.AccessToken, nil
 }
 
 // newRateLimiter returns the limiter shared by every request from one Client. It starts with an empty bucket so the first burst of parallel Terraform operations is paced at rps rather than all sent at once; up to rateLimiterBurst requests can go out together after the client has been idle.
@@ -189,8 +239,8 @@ func newRateLimiter(rps float64) *rate.Limiter {
 // SetLogger sets the logger for the client.
 func (c *Client) SetLogger(logger Logger) {
 	c.logger = logger
-	if c.tokenSource != nil {
-		c.tokenSource.setLogger(logger)
+	if c.auth != nil {
+		c.auth.setLogger(logger)
 	}
 }
 
@@ -206,10 +256,10 @@ func (c *Client) IsBusinessScope() bool {
 
 // TestAuth forces authentication and returns the access token's type and expiry. The token itself is never returned.
 func (c *Client) TestAuth(ctx context.Context) (tokenType string, expiry time.Time, err error) {
-	if c.tokenSource == nil {
+	if c.auth == nil {
 		return "", time.Time{}, errors.New("client has no credentials configured")
 	}
-	token, err := c.tokenSource.Token(ctx)
+	token, err := c.auth.Token(ctx)
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("token failed: %w", err)
 	}
@@ -308,7 +358,7 @@ doRequest sends req with a bearer token from the token source, waiting on the sh
 
 Idempotent methods are retried on 429, 500, 502, 503, 504 and transport errors, POST only on 429, up to maxRetries times with the delay from retryDelay. Once retries run out, or a Retry-After would pass ctx's deadline, the last response is returned as an error wrapping its *APIError.
 
-A 401 drops the cached token and the request is sent once more with a fresh one; a second 401 is returned to the caller like any other response.
+A 401 drops the cached token and the request is sent once more with a fresh one; a second 401 is returned to the caller like any other response. With a supplied access token, the first 401 switches to the key credentials, or fails with errSuppliedTokenRejected when there are none.
 
 Rate limiting and retries live here rather than in the HTTP transport so the token request, which shares the *http.Client, is not throttled or retried by API policy.
 */
@@ -344,9 +394,9 @@ func (c *Client) doRequest(ctx context.Context, req *http.Request) (*http.Respon
 		}
 
 		var token *oauth2.Token
-		if c.tokenSource != nil {
+		if c.auth != nil {
 			var err error
-			token, err = c.tokenSource.Token(ctx)
+			token, err = c.auth.Token(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("authentication failed: %w", err)
 			}
@@ -371,7 +421,7 @@ func (c *Client) doRequest(ctx context.Context, req *http.Request) (*http.Respon
 			if err := c.bufferResponse(ctx, resp); err != nil {
 				return nil, err
 			}
-			c.tokenSource.invalidate(token)
+			c.auth.invalidate(token)
 			refreshedToken = true
 			if c.logger != nil {
 				c.logger.LogAuth(ctx, "Access token rejected, retrying once with a new token", nil)
