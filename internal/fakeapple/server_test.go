@@ -738,3 +738,137 @@ func TestFakeBlueprintLifecycle(t *testing.T) {
 		t.Errorf("GET after delete = %v, want 404", err)
 	}
 }
+
+const fakeProfile = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+	<key>PayloadDisplayName</key>
+	<string>Fake</string>
+</dict>
+</plist>
+`
+
+func TestFakeConfigurationLifecycle(t *testing.T) {
+	ctx := context.Background()
+	s := fakeapple.New(t)
+	c := newClient(t, s)
+
+	create := func(attrs client.ConfigurationCreateRequestAttributes) (*client.Configuration, error) {
+		return c.CreateConfiguration(ctx, client.ConfigurationCreateRequest{Data: client.ConfigurationCreateRequestData{Type: "configurations", Attributes: attrs}})
+	}
+	if _, err := create(client.ConfigurationCreateRequestAttributes{Type: "WIFI", Name: "x", CustomSettingsValues: client.CustomSettingsValues{ConfigurationProfile: fakeProfile, Filename: "x.mobileconfig"}}); err == nil || apiError(t, err).Code != "ENTITY_ERROR.ATTRIBUTE.INVALID" {
+		t.Fatalf("non-custom type: err = %v, want ENTITY_ERROR.ATTRIBUTE.INVALID", err)
+	}
+	if _, err := create(client.ConfigurationCreateRequestAttributes{Type: "CUSTOM_SETTING", Name: "x", CustomSettingsValues: client.CustomSettingsValues{Filename: "x.mobileconfig"}}); err == nil || apiError(t, err).Code != "ENTITY_ERROR.ATTRIBUTE.REQUIRED" {
+		t.Fatalf("missing profile: err = %v, want ENTITY_ERROR.ATTRIBUTE.REQUIRED", err)
+	}
+	if _, err := create(client.ConfigurationCreateRequestAttributes{Type: "CUSTOM_SETTING", Name: "x", CustomSettingsValues: client.CustomSettingsValues{ConfigurationProfile: "not a plist <", Filename: "x.mobileconfig"}}); err == nil || apiError(t, err).Code != "ENTITY_ERROR.ATTRIBUTE.INVALID" {
+		t.Fatalf("bad profile: err = %v, want ENTITY_ERROR.ATTRIBUTE.INVALID", err)
+	}
+
+	created, err := create(client.ConfigurationCreateRequestAttributes{
+		Type: "CUSTOM_SETTING", Name: "cfg", ConfiguredForPlatforms: []client.ConfigurationPlatform{"PLATFORM_IOS", "PLATFORM_MACOS"},
+		CustomSettingsValues: client.CustomSettingsValues{ConfigurationProfile: fakeProfile, Filename: "cfg.mobileconfig"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.GetConfiguration(ctx, created.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Attributes.Type != "CUSTOM_SETTING" || got.Attributes.CustomSettingsValues == nil || got.Attributes.CustomSettingsValues.ConfigurationProfile != fakeProfile || len(got.Attributes.ConfiguredForPlatforms) != 2 {
+		t.Fatalf("read back %+v", got.Attributes)
+	}
+
+	update := func(attrs client.ConfigurationUpdateRequestAttributes) error {
+		_, err := c.UpdateConfiguration(ctx, client.ConfigurationUpdateRequest{Data: client.ConfigurationUpdateRequestData{Type: "configurations", ID: created.ID, Attributes: attrs}})
+		return err
+	}
+	name := "renamed"
+	if err := update(client.ConfigurationUpdateRequestAttributes{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Configuration(created.ID); st.Name != "renamed" || len(st.Platforms) != 2 {
+		t.Fatalf("absent platforms must be left alone: %+v", st)
+	}
+	if err := update(client.ConfigurationUpdateRequestAttributes{ConfiguredForPlatforms: []client.ConfigurationPlatform{}}); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Configuration(created.ID); len(st.Platforms) != 0 {
+		t.Fatalf("empty platforms must clear them: %v", st.Platforms)
+	}
+
+	s.ReformatConfigurationProfiles()
+	if err := update(client.ConfigurationUpdateRequestAttributes{CustomSettingsValues: &client.CustomSettingsValues{ConfigurationProfile: fakeProfile}}); err != nil {
+		t.Fatal(err)
+	}
+	st := s.Configuration(created.ID)
+	if st.Profile == fakeProfile || strings.Index(st.Profile, "PayloadDisplayName") > strings.Index(st.Profile, "PayloadVersion") || !strings.Contains(st.Profile, "\n  <dict>") {
+		t.Fatalf("profile not reformatted (sorted keys, two-space indent):\n%s", st.Profile)
+	}
+	if st.Filename != "cfg.mobileconfig" {
+		t.Fatalf("filename = %q, want it kept", st.Filename)
+	}
+
+	if err := c.DeleteConfiguration(ctx, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.GetConfiguration(ctx, created.ID, nil); !client.IsNotFound(err) {
+		t.Fatalf("GET after delete: %v, want 404", err)
+	}
+	if !s.Configuration(created.ID).Deleted {
+		t.Fatal("configuration not marked deleted")
+	}
+}
+
+func TestFakeWebhookLifecycle(t *testing.T) {
+	ctx := context.Background()
+	s := fakeapple.New(t)
+	c := newClient(t, s)
+
+	create := func(attrs client.WebhookCreateRequestAttributes) (*client.Webhook, error) {
+		return c.CreateWebhook(ctx, client.WebhookCreateRequest{Data: client.WebhookCreateRequestData{Type: "webhooks", Attributes: attrs}})
+	}
+	if _, err := create(client.WebhookCreateRequestAttributes{Name: "h", EventTypes: []string{"ORG_DEVICE_ATTRIBUTE_CHANGED"}, URL: "https://example.com/h"}); err == nil || apiError(t, err).Code != "ENTITY_ERROR.ATTRIBUTE.INVALID" {
+		t.Fatalf("empty secret: err = %v, want ENTITY_ERROR.ATTRIBUTE.INVALID", err)
+	}
+	if _, err := create(client.WebhookCreateRequestAttributes{Name: "h", EventTypes: []string{"NOPE"}, Secret: "s", URL: "https://example.com/h"}); err == nil || apiError(t, err).Code != "ENTITY_ERROR.ATTRIBUTE.INVALID" {
+		t.Fatalf("bad event type: err = %v, want ENTITY_ERROR.ATTRIBUTE.INVALID", err)
+	}
+
+	created, err := create(client.WebhookCreateRequestAttributes{
+		Name: "h", Enabled: false, EventTypes: []string{"ORG_DEVICE_RELATIONSHIP_WARRANTY_CHANGED", "ORG_DEVICE_ATTRIBUTE_CHANGED"}, Secret: "s1", URL: "https://example.com/h",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"ORG_DEVICE_ATTRIBUTE_CHANGED", "ORG_DEVICE_RELATIONSHIP_WARRANTY_CHANGED"}; !slices.Equal(created.Attributes.EventTypes, want) || created.Attributes.Enabled {
+		t.Fatalf("created %+v, want event types sorted and disabled", created.Attributes)
+	}
+	token := bearer(t, s)
+	status, body := rawGet(t, s, token, "/v1/webhooks/"+created.ID)
+	if status != http.StatusOK || strings.Contains(string(body), "s1") || strings.Contains(string(body), "secret") {
+		t.Fatalf("GET %d must not return the secret: %s", status, body)
+	}
+
+	secret := "s2"
+	if _, err := c.UpdateWebhook(ctx, client.WebhookUpdateRequest{Data: client.WebhookUpdateRequestData{Type: "webhooks", ID: created.ID, Attributes: client.WebhookUpdateRequestAttributes{Secret: &secret}}}); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Webhook(created.ID); st.Secret != "s2" || st.SecretUpdates != 1 || st.Name != "h" {
+		t.Fatalf("after secret update: %+v", st)
+	}
+
+	if err := c.DeleteWebhook(ctx, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.GetWebhook(ctx, created.ID); !client.IsNotFound(err) {
+		t.Fatalf("GET after delete: %v, want 404", err)
+	}
+	if !s.Webhook(created.ID).Deleted {
+		t.Fatal("webhook not marked deleted")
+	}
+}

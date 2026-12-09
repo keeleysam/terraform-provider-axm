@@ -15,6 +15,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -49,26 +51,27 @@ func (r *WebhookResource) Metadata(ctx context.Context, req resource.MetadataReq
 
 func (r *WebhookResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages an Apple Business Manager webhook.",
+		Description: "Manages a webhook that Apple Business calls with an HTTPS POST when a subscribed event happens. Each delivery carries an `x-apple-signature` header, `hmacsha256=<hex>`, the HMAC-SHA256 of the request body keyed with `secret_wo`; verify it in the receiver. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Computed:    true,
-				Description: "The webhook ID.",
+				Computed:      true,
+				Description:   "The webhook's ID, assigned by Apple.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"name": schema.StringAttribute{
 				Required:    true,
-				Description: "The name of the webhook.",
+				Description: "The webhook's name.",
 			},
 			"enabled": schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(true),
-				Description: "Whether the webhook is enabled. Defaults to true.",
+				Description: "Whether the webhook is enabled. Defaults to true, Apple's default, so a webhook turned off in Apple Business while enabled is left out of config shows as a change back to true in the plan.",
 			},
 			"event_types": schema.SetAttribute{
 				ElementType: types.StringType,
 				Required:    true,
-				Description: "The event types to subscribe to: ORG_DEVICE_ATTRIBUTE_CHANGED, ORG_DEVICE_ATTRIBUTE_MIGRATION_DETAILS_CHANGED, ORG_DEVICE_RELATIONSHIP_ASSIGNED_SERVER_CHANGED, or ORG_DEVICE_RELATIONSHIP_WARRANTY_CHANGED.",
+				Description: "The event types to subscribe to, in any order: `ORG_DEVICE_ATTRIBUTE_CHANGED` (an attribute of a device changes), `ORG_DEVICE_ATTRIBUTE_MIGRATION_DETAILS_CHANGED` (a device's MDM migration details change), `ORG_DEVICE_RELATIONSHIP_ASSIGNED_SERVER_CHANGED` (the MDM server a device is assigned to changes) or `ORG_DEVICE_RELATIONSHIP_WARRANTY_CHANGED` (a device's AppleCare coverage changes).",
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
 					setvalidator.ValueStringsAre(stringvalidator.OneOf(
@@ -83,29 +86,34 @@ func (r *WebhookResource) Schema(ctx context.Context, req resource.SchemaRequest
 				Required:    true,
 				Sensitive:   true,
 				WriteOnly:   true,
-				Description: "The shared secret used by Apple to sign webhook notifications. This value is write-only and is never stored in Terraform state.",
+				Description: "The shared secret Apple signs each delivery with, in the `x-apple-signature` header. Write-only: it is never stored in state, and Apple never returns it. It is sent at create and whenever `secret_wo_version` differs from the value in state.",
 			},
 			"secret_wo_version": schema.Int64Attribute{
 				Required:    true,
-				Description: "Increment this value to trigger an update when rotating secret_wo.",
+				Description: "Change this value to send `secret_wo` to Apple again, for example when rotating the secret. Apple never returns the secret, so an imported webhook has no version in state and the first apply after the import sends `secret_wo`, replacing the secret Apple signs with. Re-sending a secret is harmless, unlike re-sending an `axm_mdm_server` certificate, so there is no adoption step here.",
 			},
 			"url": schema.StringAttribute{
 				Required:    true,
 				Description: "The HTTPS URL that receives webhook notifications.",
 			},
 			"created_date_time": schema.StringAttribute{
-				Computed:    true,
-				Description: "The date and time the webhook was created.",
+				Computed:      true,
+				Description:   "When the webhook was created.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"updated_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The date and time the webhook was last updated.",
+				Description: "When the webhook was last updated.",
 			},
 			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
-				Create: true,
-				Read:   true,
-				Update: true,
-				Delete: true,
+				Create:            true,
+				Read:              true,
+				Update:            true,
+				Delete:            true,
+				CreateDescription: "How long to wait for the create, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				ReadDescription:   "How long to wait for a read, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				UpdateDescription: "How long to wait for an update, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				DeleteDescription: "How long to wait for the delete, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
 			}),
 		},
 	}
@@ -115,7 +123,7 @@ func (r *WebhookResource) IdentitySchema(ctx context.Context, req resource.Ident
 	resp.IdentitySchema = identityschema.Schema{
 		Attributes: map[string]identityschema.Attribute{
 			"id": identityschema.StringAttribute{
-				Description:       "Webhook ID used to uniquely identify the webhook.",
+				Description:       "The webhook's ID, assigned by Apple.",
 				RequiredForImport: true,
 			},
 		},
@@ -135,5 +143,5 @@ func (r *WebhookResource) Configure(ctx context.Context, req resource.ConfigureR
 }
 
 func (r *WebhookResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }

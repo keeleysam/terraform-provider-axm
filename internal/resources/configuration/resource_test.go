@@ -6,6 +6,9 @@ package configuration_test
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
 	"testing"
 
 	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
@@ -13,8 +16,14 @@ import (
 	resourceschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/neilmartin83/terraform-provider-axm/internal/acctest"
+	"github.com/neilmartin83/terraform-provider-axm/internal/fakeapple"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/configuration"
 )
 
@@ -47,8 +56,8 @@ func TestConfigurationResourceSchema(t *testing.T) {
 		{"name", true, false, false},
 		{"type", false, false, true},
 		{"configured_for_platforms", false, true, true},
-		{"configuration_profile", false, true, true},
-		{"filename", false, true, true},
+		{"configuration_profile", true, false, false},
+		{"filename", true, false, false},
 		{"created_date_time", false, false, true},
 		{"updated_date_time", false, false, true},
 		{"timeouts", false, true, false},
@@ -240,6 +249,277 @@ EOT
 				ImportState:             true,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"timeouts", "configuration_profile", "filename"},
+			},
+		},
+	})
+}
+
+const addr = "axm_configuration.test"
+
+// testProfile has its dictionary keys out of order and tab indentation, so a server that sorts keys and re-indents (fakeapple.ReformatConfigurationProfiles) returns different text for the same property list.
+const testProfile = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+	<key>PayloadUUID</key>
+	<string>8E4C2D7A-6B1F-4C1B-9E55-2C7D5A0B9F11</string>
+	<key>PayloadType</key>
+	<string>Configuration</string>
+	<key>PayloadIdentifier</key>
+	<string>com.example.tf</string>
+	<key>PayloadDisplayName</key>
+	<string>Terraform test</string>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>PayloadType</key>
+			<string>com.apple.wifi.managed</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+			<key>SSID_STR</key>
+			<string>Test Network</string>
+			<key>AutoJoin</key>
+			<true/>
+		</dict>
+	</array>
+</dict>
+</plist>
+`
+
+func configurationConfig(name, platforms, profile, filename string) string {
+	return fmt.Sprintf(`
+resource "axm_configuration" "test" {
+  name                     = %q
+  configured_for_platforms = %s
+  configuration_profile    = %q
+  filename                 = %q
+}
+`, name, platforms, profile, filename)
+}
+
+func captureID(name string, id *string) resource.TestCheckFunc {
+	return func(st *terraform.State) error {
+		rs, ok := st.RootModule().Resources[name]
+		if !ok {
+			return fmt.Errorf("%s not in state", name)
+		}
+		*id = rs.Primary.ID
+		return nil
+	}
+}
+
+func check(f func() error) resource.TestCheckFunc {
+	return func(*terraform.State) error { return f() }
+}
+
+func checkDeleted(s *fakeapple.Server, id *string) resource.TestCheckFunc {
+	return func(*terraform.State) error {
+		if *id == "" {
+			return fmt.Errorf("configuration ID was never captured")
+		}
+		if !s.Configuration(*id).Deleted {
+			return fmt.Errorf("configuration %s was not deleted", *id)
+		}
+		return nil
+	}
+}
+
+func TestConfiguration_profileRequired(t *testing.T) {
+	s := fakeapple.New(t)
+	acctest.UseFake(t, s)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "axm_configuration" "test" {
+  name     = "no-profile"
+  filename = "x.mobileconfig"
+}
+`,
+				ExpectError: regexp.MustCompile(`The argument "configuration_profile" is required`),
+			},
+			{
+				Config: fmt.Sprintf(`
+resource "axm_configuration" "test" {
+  name                  = "no-filename"
+  configuration_profile = %q
+}
+`, testProfile),
+				ExpectError: regexp.MustCompile(`The argument "filename" is required`),
+			},
+		},
+	})
+	if n := s.CountRequests("POST", "/v1/configurations"); n != 0 {
+		t.Fatalf("%d create requests were sent for an invalid config", n)
+	}
+}
+
+func TestConfiguration_createReadBackFailureKeepsState(t *testing.T) {
+	s := fakeapple.New(t)
+	acctest.UseFake(t, s)
+	config := configurationConfig("read-back", `["PLATFORM_MACOS"]`, testProfile, "read-back.mobileconfig")
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				PreConfig:   func() { s.FailNext("GET", "/v1/configurations/", http.StatusForbidden) },
+				Config:      config,
+				ExpectError: regexp.MustCompile(`reading\s+it\s+back\s+failed`),
+			},
+			{
+				Config: config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionReplace)},
+				},
+				Check: check(func() error {
+					if n := s.CountRequests("POST", "/v1/configurations"); n != 2 {
+						return fmt.Errorf("%d create requests, want 2", n)
+					}
+					if n := s.CountRequests("DELETE", "/v1/configurations/"); n != 1 {
+						return fmt.Errorf("%d delete requests, want 1: the configuration created before the failed read must be in state and replaced, not orphaned", n)
+					}
+					return nil
+				}),
+			},
+		},
+	})
+}
+
+func TestConfiguration_clearPlatforms(t *testing.T) {
+	s := fakeapple.New(t)
+	acctest.UseFake(t, s)
+	var id string
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             checkDeleted(s, &id),
+		Steps: []resource.TestStep{
+			{
+				Config: configurationConfig("clear", `["PLATFORM_MACOS", "PLATFORM_IOS"]`, testProfile, "clear.mobileconfig"),
+				Check:  captureID(addr, &id),
+			},
+			{
+				Config: configurationConfig("clear", `[]`, testProfile, "clear.mobileconfig"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),
+						plancheck.ExpectKnownValue(addr, tfjsonpath.New("id"), knownvalue.NotNull()),
+						plancheck.ExpectKnownValue(addr, tfjsonpath.New("type"), knownvalue.StringExact("CUSTOM_SETTING")),
+						plancheck.ExpectKnownValue(addr, tfjsonpath.New("created_date_time"), knownvalue.NotNull()),
+					},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("configured_for_platforms"), knownvalue.SetSizeExact(0)),
+				},
+				Check: check(func() error {
+					if p := s.Configuration(id).Platforms; len(p) != 0 {
+						return fmt.Errorf("platforms at Apple = %v, want none", p)
+					}
+					var sent bool
+					for _, r := range s.Requests() {
+						if r.Method == "PATCH" && strings.Contains(r.Body, `"configuredForPlatforms":[]`) {
+							sent = true
+						}
+					}
+					if !sent {
+						return fmt.Errorf("no PATCH sent an empty configuredForPlatforms array")
+					}
+					return nil
+				}),
+			},
+		},
+	})
+}
+
+func TestConfiguration_plistReformatNoDrift(t *testing.T) {
+	s := fakeapple.New(t)
+	acctest.UseFake(t, s)
+	s.ReformatConfigurationProfiles()
+	var id string
+	config := configurationConfig("reformat", `["PLATFORM_MACOS"]`, testProfile, "reformat.mobileconfig")
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             checkDeleted(s, &id),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("configuration_profile"), knownvalue.StringExact(testProfile)),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					captureID(addr, &id),
+					check(func() error {
+						if p := s.Configuration(id).Profile; p == testProfile {
+							return fmt.Errorf("the fake stored the profile unchanged, so the test proves nothing")
+						}
+						return nil
+					}),
+				),
+			},
+			{
+				Config: config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+			},
+			{
+				Config: configurationConfig("reformat", `["PLATFORM_MACOS"]`, strings.Replace(testProfile, "Test Network", "Other Network", 1), "reformat.mobileconfig"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
+				},
+				Check: check(func() error {
+					if p := s.Configuration(id).Profile; !strings.Contains(p, "Other Network") {
+						return fmt.Errorf("changed profile was not sent:\n%s", p)
+					}
+					return nil
+				}),
+			},
+		},
+	})
+}
+
+func TestConfiguration_importByIdentity(t *testing.T) {
+	s := fakeapple.New(t)
+	acctest.UseFake(t, s)
+	id := s.AddConfiguration("identity-cfg", []string{"PLATFORM_IOS"}, testProfile, "identity.mobileconfig")
+	config := configurationConfig("identity-cfg", `["PLATFORM_IOS"]`, testProfile, "identity.mobileconfig")
+	importBlock := fmt.Sprintf("import {\n  to = %s\n  identity = {\n    id = %q\n  }\n}\n", addr, id)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             checkDeleted(s, &id),
+		Steps: []resource.TestStep{
+			{
+				Config: importBlock + config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionNoop)},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectIdentity(addr, map[string]knownvalue.Check{"id": knownvalue.StringExact(id)}),
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("id"), knownvalue.StringExact(id)),
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("type"), knownvalue.StringExact("CUSTOM_SETTING")),
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("configuration_profile"), knownvalue.StringExact(testProfile)),
+				},
+				Check: check(func() error {
+					if n := s.CountRequests("PATCH", "/v1/configurations"); n != 0 {
+						return fmt.Errorf("import sent %d PATCH requests", n)
+					}
+					return nil
+				}),
+			},
+			{
+				Config:                  config,
+				ResourceName:            addr,
+				ImportState:             true,
+				ImportStateKind:         resource.ImportCommandWithID,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"timeouts"},
 			},
 		},
 	})

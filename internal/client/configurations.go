@@ -121,10 +121,10 @@ type ConfigurationUpdateRequestData struct {
 	Attributes ConfigurationUpdateRequestAttributes `json:"attributes"`
 }
 
-// ConfigurationUpdateRequestAttributes represents attributes for updating a Configuration.
+// ConfigurationUpdateRequestAttributes represents attributes for updating a Configuration. A nil ConfiguredForPlatforms leaves the platforms unchanged, while an empty non-nil slice is sent as [] and clears them.
 type ConfigurationUpdateRequestAttributes struct {
 	Name                   *string                 `json:"name,omitzero"`
-	ConfiguredForPlatforms []ConfigurationPlatform `json:"configuredForPlatforms,omitempty"`
+	ConfiguredForPlatforms []ConfigurationPlatform `json:"configuredForPlatforms,omitzero"`
 	CustomSettingsValues   *CustomSettingsValues   `json:"customSettingsValues,omitzero"`
 }
 

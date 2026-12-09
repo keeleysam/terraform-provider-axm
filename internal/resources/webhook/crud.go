@@ -5,7 +5,6 @@ package webhook
 
 import (
 	"context"
-	"slices"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -147,20 +146,18 @@ func (r *WebhookResource) Update(ctx context.Context, req resource.UpdateRequest
 		name := plan.Name.ValueString()
 		attributes.Name = &name
 	}
-	if plan.Enabled.ValueBool() != state.Enabled.ValueBool() {
-		enabled := plan.Enabled.ValueBool()
-		attributes.Enabled = &enabled
+	if !plan.Enabled.Equal(state.Enabled) {
+		attributes.Enabled = plan.Enabled.ValueBoolPointer()
 	}
-	planEventTypes := common.SetToStrings(plan.EventTypes)
-	stateEventTypes := common.SetToStrings(state.EventTypes)
-	if !slices.Equal(planEventTypes, stateEventTypes) {
+	if !plan.EventTypes.Equal(state.EventTypes) {
+		planEventTypes := common.SetToStrings(plan.EventTypes)
 		attributes.EventTypes = &planEventTypes
 	}
 	if plan.URL.ValueString() != state.URL.ValueString() {
 		url := plan.URL.ValueString()
 		attributes.URL = &url
 	}
-	if plan.SecretWoVersion.ValueInt64() != state.SecretWoVersion.ValueInt64() {
+	if !plan.SecretWoVersion.Equal(state.SecretWoVersion) {
 		var secret types.String
 		resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("secret_wo"), &secret)...)
 		if resp.Diagnostics.HasError() {

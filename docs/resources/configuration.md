@@ -3,12 +3,12 @@
 page_title: "axm_configuration Resource - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Manages custom Configuration profiles in Apple Business Manager.
+  Manages a custom setting Configuration (a configuration profile) in Apple Business Manager.
 ---
 
 # axm_configuration (Resource)
 
-Manages custom Configuration profiles in Apple Business Manager.
+Manages a custom setting Configuration (a configuration profile) in Apple Business Manager.
 
 ## Example Usage
 
@@ -46,20 +46,20 @@ EOF
 
 ### Required
 
+- `configuration_profile` (String) The configuration profile in Apple property list (.plist) XML format. Apple may return the profile reformatted; differences in whitespace, key order or header that leave the property list unchanged are not drift.
+- `filename` (String) The filename for the configuration profile (for example, Settings.mobileconfig).
 - `name` (String) The Configuration name.
 
 ### Optional
 
-- `configuration_profile` (String) The XML content of the configuration profile in Apple .plist format. Required for CUSTOM_SETTING configurations.
-- `configured_for_platforms` (Set of String) Platforms that the Configuration targets.
-- `filename` (String) The filename for the configuration profile (for example, Settings.mobileconfig). Required for CUSTOM_SETTING configurations.
+- `configured_for_platforms` (Set of String) Platforms that the Configuration targets: PLATFORM_MACOS, PLATFORM_IOS, PLATFORM_TVOS or PLATFORM_VISIONOS. Set it to an empty list to clear the platforms; leaving it out keeps whatever Apple has.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
 - `created_date_time` (String) The date and time the Configuration was created.
 - `id` (String) The Configuration ID.
-- `type` (String) The Configuration type.
+- `type` (String) The Configuration type. The API only creates CUSTOM_SETTING configurations.
 - `updated_date_time` (String) The date and time the Configuration was last updated.
 
 <a id="nestedatt--timeouts"></a>

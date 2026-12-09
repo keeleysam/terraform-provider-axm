@@ -1,0 +1,36 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+~> **Note:** Apple never returns the secret, so after an import the first apply sends `secret_wo`, replacing the secret Apple signs deliveries with. Make sure your receiver checks the same value, or every later delivery fails verification.
+
+## Example Usage
+
+{{ tffile "examples/resources/axm_webhook/resource.tf" }}
+
+To check that the endpoint receives events, see the `axm_webhook_ping` action. Past deliveries and their results are in the `axm_webhook_deliveries` data source.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `identity` attribute, for example:
+
+{{ tffile "examples/resources/axm_webhook/import-by-identity.tf" }}
+
+{{ .IdentitySchemaMarkdown | trimspace }}
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile "examples/resources/axm_webhook/import-by-string-id.tf" }}
+
+The first apply after an import sends `secret_wo` (see the note at the top of this page).

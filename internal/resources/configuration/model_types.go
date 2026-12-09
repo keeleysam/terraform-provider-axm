@@ -14,7 +14,7 @@ type ConfigurationModel struct {
 	Name                   types.String   `tfsdk:"name"`
 	Type                   types.String   `tfsdk:"type"`
 	ConfiguredForPlatforms types.Set      `tfsdk:"configured_for_platforms"`
-	ConfigurationProfile   types.String   `tfsdk:"configuration_profile"`
+	ConfigurationProfile   plistValue     `tfsdk:"configuration_profile"`
 	Filename               types.String   `tfsdk:"filename"`
 	CreatedDateTime        types.String   `tfsdk:"created_date_time"`
 	UpdatedDateTime        types.String   `tfsdk:"updated_date_time"`

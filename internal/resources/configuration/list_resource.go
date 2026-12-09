@@ -180,7 +180,7 @@ func filterConfigurationList(configurations []client.Configuration, cfg Configur
 func (r *ConfigurationListResource) buildConfigurationState(ctx context.Context, configurationID string) (ConfigurationModel, error) {
 	resource := &ConfigurationResource{client: r.client}
 	var state ConfigurationModel
-	if err := resource.refreshConfigurationState(ctx, configurationID, &state); err != nil {
+	if err := resource.readConfigurationInto(ctx, configurationID, &state); err != nil {
 		return ConfigurationModel{}, err
 	}
 	state.Timeouts = newConfigurationTimeoutsNullValue()

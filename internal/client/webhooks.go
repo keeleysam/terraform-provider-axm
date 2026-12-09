@@ -109,7 +109,7 @@ type WebhookCreateRequestData struct {
 	Attributes WebhookCreateRequestAttributes `json:"attributes"`
 }
 
-// WebhookCreateRequestAttributes contains the required webhook fields.
+// WebhookCreateRequestAttributes contains the webhook fields sent at create. Apple requires every one of them, enabled included.
 type WebhookCreateRequestAttributes struct {
 	Name       string   `json:"name"`
 	Enabled    bool     `json:"enabled"`

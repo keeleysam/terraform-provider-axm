@@ -8,10 +8,16 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/neilmartin83/terraform-provider-axm/internal/client"
@@ -46,39 +52,50 @@ func (r *ConfigurationResource) Metadata(ctx context.Context, req resource.Metad
 
 func (r *ConfigurationResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages custom Configuration profiles in Apple Business Manager.",
+		Description: "Manages a custom setting Configuration (a configuration profile) in Apple Business Manager.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Computed:    true,
-				Description: "The Configuration ID.",
+				Computed:      true,
+				Description:   "The Configuration ID.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"name": schema.StringAttribute{
 				Required:    true,
 				Description: "The Configuration name.",
 			},
 			"type": schema.StringAttribute{
-				Computed:    true,
-				Description: "The Configuration type.",
+				Computed:      true,
+				Description:   "The Configuration type. The API only creates CUSTOM_SETTING configurations.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"configured_for_platforms": schema.SetAttribute{
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
-				Description: "Platforms that the Configuration targets.",
+				Description: "Platforms that the Configuration targets: PLATFORM_MACOS, PLATFORM_IOS, PLATFORM_TVOS or PLATFORM_VISIONOS. Set it to an empty list to clear the platforms; leaving it out keeps whatever Apple has.",
+				Validators: []validator.Set{
+					setvalidator.ValueStringsAre(stringvalidator.OneOf(
+						string(client.ConfigurationPlatformMacOS),
+						string(client.ConfigurationPlatformIOS),
+						string(client.ConfigurationPlatformTvOS),
+						string(client.ConfigurationPlatformVisionOS),
+					)),
+				},
+				PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
 			},
 			"configuration_profile": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The XML content of the configuration profile in Apple .plist format. Required for CUSTOM_SETTING configurations.",
+				Required:    true,
+				CustomType:  plistType{},
+				Description: "The configuration profile in Apple property list (.plist) XML format. Apple may return the profile reformatted; differences in whitespace, key order or header that leave the property list unchanged are not drift.",
 			},
 			"filename": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The filename for the configuration profile (for example, Settings.mobileconfig). Required for CUSTOM_SETTING configurations.",
+				Required:    true,
+				Description: "The filename for the configuration profile (for example, Settings.mobileconfig).",
 			},
 			"created_date_time": schema.StringAttribute{
-				Computed:    true,
-				Description: "The date and time the Configuration was created.",
+				Computed:      true,
+				Description:   "The date and time the Configuration was created.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"updated_date_time": schema.StringAttribute{
 				Computed:    true,
@@ -118,5 +135,5 @@ func (r *ConfigurationResource) Configure(ctx context.Context, req resource.Conf
 }
 
 func (r *ConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
 }

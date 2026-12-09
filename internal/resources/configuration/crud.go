@@ -9,7 +9,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-log/tflog"
 
 	"github.com/neilmartin83/terraform-provider-axm/internal/client"
 	"github.com/neilmartin83/terraform-provider-axm/internal/common"
@@ -59,23 +58,18 @@ func (r *ConfigurationResource) Create(ctx context.Context, req resource.CreateR
 	}
 
 	state := plan
-	if err := r.refreshConfigurationState(createCtx, configuration.ID, &state); err != nil {
-		resp.Diagnostics.AddError("Failed to read Configuration", err.Error())
-		return
-	}
-
-	if resp.Identity != nil {
-		identity := configurationIdentityModel{
-			ID: state.ID,
-		}
-		resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
-		if resp.Diagnostics.HasError() {
-			return
+	if err := r.readConfigurationInto(createCtx, configuration.ID, &state); err != nil {
+		resp.Diagnostics.AddError("Failed to read Configuration", fmt.Sprintf("Apple created configuration %s, but reading it back failed: %s. It is recorded in state from the create response so it is not orphaned.", configuration.ID, err))
+		if err := applyConfiguration(configuration, &state); err != nil {
+			state.ID = types.StringValue(configuration.ID)
 		}
 	}
 
 	state.Timeouts = ensureConfigurationTimeouts(state.Timeouts)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	if resp.Identity != nil {
+		resp.Diagnostics.Append(resp.Identity.Set(ctx, configurationIdentityModel{ID: state.ID})...)
+	}
 }
 
 // Read refreshes the Configuration state.
@@ -104,7 +98,7 @@ func (r *ConfigurationResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	if err := r.refreshConfigurationState(readCtx, configuration.ID, &state); err != nil {
+	if err := applyConfiguration(configuration, &state); err != nil {
 		resp.Diagnostics.AddError("Failed to read Configuration", err.Error())
 		return
 	}
@@ -159,7 +153,7 @@ func (r *ConfigurationResource) Update(ctx context.Context, req resource.UpdateR
 			ID:   state.ID.ValueString(),
 			Attributes: client.ConfigurationUpdateRequestAttributes{
 				Name:                   &name,
-				ConfiguredForPlatforms: common.StringsFromSet[client.ConfigurationPlatform](plan.ConfiguredForPlatforms),
+				ConfiguredForPlatforms: platformsForUpdate(plan.ConfiguredForPlatforms),
 				CustomSettingsValues:   &customSettings,
 			},
 		},
@@ -170,14 +164,15 @@ func (r *ConfigurationResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	if err := r.refreshConfigurationState(updateCtx, state.ID.ValueString(), &state); err != nil {
+	newState := plan
+	if err := r.readConfigurationInto(updateCtx, state.ID.ValueString(), &newState); err != nil {
 		resp.Diagnostics.AddError("Failed to read Configuration", err.Error())
 		return
 	}
 
 	if resp.Identity != nil {
 		identity := configurationIdentityModel{
-			ID: state.ID,
+			ID: newState.ID,
 		}
 		resp.Diagnostics.Append(resp.Identity.Set(ctx, identity)...)
 		if resp.Diagnostics.HasError() {
@@ -185,8 +180,8 @@ func (r *ConfigurationResource) Update(ctx context.Context, req resource.UpdateR
 		}
 	}
 
-	state.Timeouts = ensureConfigurationTimeouts(state.Timeouts)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	newState.Timeouts = ensureConfigurationTimeouts(newState.Timeouts)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 // Delete removes a Configuration.
@@ -220,12 +215,17 @@ func (r *ConfigurationResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 }
 
-func (r *ConfigurationResource) refreshConfigurationState(ctx context.Context, configurationID string, state *ConfigurationModel) error {
+// readConfigurationInto fetches the Configuration and writes Apple's values into state.
+func (r *ConfigurationResource) readConfigurationInto(ctx context.Context, configurationID string, state *ConfigurationModel) error {
 	configuration, err := r.client.GetConfiguration(ctx, configurationID, nil)
 	if err != nil {
 		return err
 	}
+	return applyConfiguration(configuration, state)
+}
 
+// applyConfiguration writes the attributes of a Configuration returned by Apple into state. The framework keeps the prior configuration_profile text when Apple's is the same property list (see plistType).
+func applyConfiguration(configuration *client.Configuration, state *ConfigurationModel) error {
 	state.ID = types.StringValue(configuration.ID)
 	state.Name = types.StringValue(configuration.Attributes.Name)
 	state.Type = types.StringValue(string(configuration.Attributes.Type))
@@ -239,16 +239,19 @@ func (r *ConfigurationResource) refreshConfigurationState(ctx context.Context, c
 	state.ConfiguredForPlatforms = platformSet
 
 	if configuration.Attributes.CustomSettingsValues != nil {
-		state.ConfigurationProfile = types.StringValue(configuration.Attributes.CustomSettingsValues.ConfigurationProfile)
+		state.ConfigurationProfile = newPlistValue(configuration.Attributes.CustomSettingsValues.ConfigurationProfile)
 		state.Filename = types.StringValue(configuration.Attributes.CustomSettingsValues.Filename)
 	} else {
-		state.ConfigurationProfile = types.StringNull()
+		state.ConfigurationProfile = plistNull()
 		state.Filename = types.StringNull()
 	}
-
-	tflog.Debug(ctx, "Read configuration", map[string]any{
-		"configuration_id": configurationID,
-	})
-
 	return nil
+}
+
+// platformsForUpdate returns the planned platforms for a PATCH: nil (not sent) when unknown or null, and a non-nil slice otherwise so that an empty set is sent as [] and clears them.
+func platformsForUpdate(set types.Set) []client.ConfigurationPlatform {
+	if set.IsNull() || set.IsUnknown() {
+		return nil
+	}
+	return append([]client.ConfigurationPlatform{}, common.StringsFromSet[client.ConfigurationPlatform](set)...)
 }

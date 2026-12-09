@@ -62,6 +62,7 @@ type Server struct {
 	mu       sync.Mutex
 	requests []Request
 	tokens   map[string]bool
+	failNext map[string]int
 
 	tokenThrottle   int
 	tokenRetryAfter string
@@ -79,6 +80,13 @@ type Server struct {
 	blueprints         map[string]*blueprint
 	blueprintOrder     []string
 	blueprintLagCreate bool
+
+	configurations        map[string]*configuration
+	configurationOrder    []string
+	configurationReformat bool
+
+	webhooks     map[string]*webhook
+	webhookOrder []string
 }
 
 // route is one handler registration. Patterns use net/http.ServeMux syntax ("GET /v1/mdmServers/{id}"). Routes under /v1/ require a bearer token from the fake's token endpoint; public routes (the token endpoint, signed download URLs) do not.
@@ -98,6 +106,8 @@ func New(t testing.TB) *Server {
 		orgDevices:      map[string]*orgDevice{},
 		activities:      map[string]*activity{},
 		blueprints:      map[string]*blueprint{},
+		configurations:  map[string]*configuration{},
+		webhooks:        map[string]*webhook{},
 		activityOutcome: "COMPLETED_WITH_SUCCESS",
 	}
 
@@ -128,6 +138,8 @@ func (s *Server) routeTable() []route {
 		s.orgDeviceRoutes(),
 		s.activityRoutes(),
 		s.blueprintRoutes(),
+		s.configurationRoutes(),
+		s.webhookRoutes(),
 	)
 }
 
@@ -201,6 +213,10 @@ func (s *Server) record(next http.Handler) http.Handler {
 			req.Body = string(body)
 		}
 		s.requests = append(s.requests, req)
+		if status, ok := s.takeFailure(r.Method, r.URL.Path); ok {
+			s.writeFailure(w, status)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
