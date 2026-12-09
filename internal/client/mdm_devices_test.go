@@ -213,10 +213,10 @@ func TestGetMdmDeviceDetail_NotFound(t *testing.T) {
 
 func TestMdmDeviceFilterQueryParams(t *testing.T) {
 	f := MdmDeviceFilter{
-		Values: map[string][]string{
-			"serialNumber":  {"SN2", "SN1"},
-			"productFamily": {"PRODUCT_FAMILY_MAC"},
-			"empty":         nil,
+		Values: map[string]string{
+			"model":         "Mac15,6",
+			"productFamily": "PRODUCT_FAMILY_MAC",
+			"empty":         "",
 		},
 		Flags: map[string]bool{"isSupervised": true, "isFirewallEnabled": false},
 		Ranges: map[string]Range{
@@ -227,7 +227,7 @@ func TestMdmDeviceFilterQueryParams(t *testing.T) {
 		},
 	}
 	want := url.Values{
-		"filter[serialNumber]":               {"SN1,SN2"},
+		"filter[model]":                      {"Mac15,6"},
 		"filter[productFamily]":              {"PRODUCT_FAMILY_MAC"},
 		"filter[isSupervised]":               {"true"},
 		"filter[isFirewallEnabled]":          {"false"},

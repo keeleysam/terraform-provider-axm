@@ -10,7 +10,6 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -120,10 +119,10 @@ var mdmDeviceDetailFields = []string{
 /*
 MdmDeviceFilter holds the filters GET /v1/mdmDevices accepts (Apple Business API 2.9), keyed by the name inside filter[...]. Empty entries are not sent.
 
-Values are the filters that take several values: QueryParams sorts them and joins them with commas into the one filter parameter. Flags are the Boolean filters, sent as true or false. Ranges are the filters with Apple's GT, GTE, LT and LTE operators, sent as filter[name][OP].
+Values are the filters that take one value, which QueryParams sends as it is: Apple does not document lists for mdmDevices, and model identifiers such as Mac15,6 contain commas. Flags are the Boolean filters, sent as true or false. Ranges are the filters with Apple's GT, GTE, LT and LTE operators, sent as filter[name][OP].
 */
 type MdmDeviceFilter struct {
-	Values map[string][]string
+	Values map[string]string
 	Flags  map[string]bool
 	Ranges map[string]Range
 }
@@ -131,9 +130,9 @@ type MdmDeviceFilter struct {
 // QueryParams renders the filter as the filter[...] query parameters Apple documents.
 func (f MdmDeviceFilter) QueryParams() url.Values {
 	params := url.Values{}
-	for name, values := range f.Values {
-		if len(values) > 0 {
-			params.Set("filter["+name+"]", strings.Join(slices.Sorted(slices.Values(values)), ","))
+	for name, value := range f.Values {
+		if value != "" {
+			params.Set("filter["+name+"]", value)
 		}
 	}
 	for name, on := range f.Flags {
@@ -149,8 +148,7 @@ func (f MdmDeviceFilter) QueryParams() url.Values {
 	return params
 }
 
-// GetMdmDevices retrieves all Apple devices enrolled in a device management
-// service, following pagination. queryParams carries filters such as those from MdmDeviceFilter.QueryParams. Unless it sets fields[mdmDevices], every documented attribute is requested.
+// GetMdmDevices retrieves all Apple devices enrolled in a device management service, following pagination. queryParams carries filters such as those from MdmDeviceFilter.QueryParams. Unless it sets fields[mdmDevices], every documented attribute is requested.
 func (c *Client) GetMdmDevices(ctx context.Context, queryParams url.Values) ([]MdmDevice, error) {
 	var allDevices []MdmDevice
 	nextCursor := ""

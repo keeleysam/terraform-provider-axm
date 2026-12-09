@@ -18,8 +18,7 @@ import (
 
 var _ datasource.DataSource = &MdmDeviceDataSource{}
 
-// NewMdmDeviceDataSource returns a new data source for a single
-// MDM-enrolled device.
+// NewMdmDeviceDataSource returns a new data source for a single MDM-enrolled device.
 func NewMdmDeviceDataSource() datasource.DataSource {
 	return &MdmDeviceDataSource{}
 }
@@ -41,7 +40,7 @@ type MdmDeviceDataSourceModel struct {
 	DeviceName           types.String   `tfsdk:"device_name"`
 	EthernetMacAddress   types.String   `tfsdk:"ethernet_mac_address"`
 	IMEI                 []types.String `tfsdk:"imei"`
-	IsFileVaultEnabled   types.Bool     `tfsdk:"is_filevault_enabled"`
+	IsFileVaultEnabled   types.Bool     `tfsdk:"is_file_vault_enabled"`
 	IsFirewallEnabled    types.Bool     `tfsdk:"is_firewall_enabled"`
 	LastCheckInDateTime  types.String   `tfsdk:"last_check_in_date_time"`
 	LostModeStatus       types.String   `tfsdk:"lost_mode_status"`
@@ -82,16 +81,16 @@ func (d *MdmDeviceDataSource) Metadata(ctx context.Context, req datasource.Metad
 
 func (d *MdmDeviceDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Get detailed information about a device enrolled in Apple Device Management service.",
+		Description: "Fetches the details of one device enrolled in Apple Business's built-in device management (the `APPLE_MDM` server), such as its operating system, security settings and installed apps. Devices managed by a third-party MDM server are not covered; `axm_org_device` reads any device in the organization. Apple's built-in device management was not available for live testing, so this data source has been checked only against Apple's documentation.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
-				Description: "The opaque resource ID that uniquely identifies the resource.",
+				Description: "The device's ID in Apple's built-in device management. Apple's examples show it equal to the serial number, which has not been checked against a live device, so look it up with `axm_mdm_devices` (for example with its `serial_number` filter) rather than assuming.",
 			},
 			"timeouts": timeouts.Attributes(ctx),
 			"type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The type of the resource.",
+				Description: "The resource type. Always `mdmDeviceDetails`.",
 			},
 			"bluetooth_mac_address": schema.StringAttribute{
 				Computed:    true,
@@ -99,11 +98,11 @@ func (d *MdmDeviceDataSource) Schema(ctx context.Context, req datasource.SchemaR
 			},
 			"device_erase_status": schema.StringAttribute{
 				Computed:    true,
-				Description: "The erase status of the device.",
+				Description: "The erase status of the device: `NOT_ERASED` or `ERASED`.",
 			},
 			"device_lock_status": schema.StringAttribute{
 				Computed:    true,
-				Description: "The lock status of the device.",
+				Description: "The lock status of the device: `LOCKED` or `UNLOCKED`.",
 			},
 			"device_model": schema.StringAttribute{
 				Computed:    true,
@@ -122,7 +121,7 @@ func (d *MdmDeviceDataSource) Schema(ctx context.Context, req datasource.SchemaR
 				Computed:    true,
 				Description: "The IMEI numbers of the device.",
 			},
-			"is_filevault_enabled": schema.BoolAttribute{
+			"is_file_vault_enabled": schema.BoolAttribute{
 				Computed:    true,
 				Description: "A Boolean value indicating whether FileVault is enabled on the device.",
 			},
@@ -136,7 +135,7 @@ func (d *MdmDeviceDataSource) Schema(ctx context.Context, req datasource.SchemaR
 			},
 			"lost_mode_status": schema.StringAttribute{
 				Computed:    true,
-				Description: "The lost mode status of the device.",
+				Description: "The Lost Mode status of the device: `ENABLED` or `DISABLED`.",
 			},
 			"meid": schema.ListAttribute{
 				ElementType: types.StringType,
@@ -149,7 +148,7 @@ func (d *MdmDeviceDataSource) Schema(ctx context.Context, req datasource.SchemaR
 			},
 			"platform": schema.StringAttribute{
 				Computed:    true,
-				Description: "The platform of the device.",
+				Description: "The platform of the device: `PLATFORM_MACOS`, `PLATFORM_IOS` (iOS and iPadOS), `PLATFORM_TVOS` or `PLATFORM_VISIONOS`.",
 			},
 			"serial_number": schema.StringAttribute{
 				Computed:    true,
@@ -157,12 +156,12 @@ func (d *MdmDeviceDataSource) Schema(ctx context.Context, req datasource.SchemaR
 			},
 			"storage_free_capacity": schema.Int64Attribute{
 				Computed:           true,
-				Description:        "The free storage capacity of the device, in gigabytes.",
+				Description:        "The free storage capacity of the device, in gigabytes. Deprecated by Apple: use `available_device_capacity_in_bytes`.",
 				DeprecationMessage: "Apple deprecated this attribute: use available_device_capacity_in_bytes.",
 			},
 			"storage_total_capacity": schema.Int64Attribute{
 				Computed:           true,
-				Description:        "The total storage capacity of the device, in gigabytes.",
+				Description:        "The total storage capacity of the device, in gigabytes. Deprecated by Apple: use `device_capacity_in_bytes`.",
 				DeprecationMessage: "Apple deprecated this attribute: use device_capacity_in_bytes.",
 			},
 			"wifi_mac_address": schema.StringAttribute{

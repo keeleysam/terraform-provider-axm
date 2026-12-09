@@ -79,7 +79,7 @@ func StringRangeAttribute(description string) schema.SingleNestedAttribute {
 	for name, text := range rangeBoundDescriptions("value") {
 		attrs[name] = schema.StringAttribute{Optional: true, Description: text, Validators: []validator.String{stringvalidator.LengthAtLeast(1)}}
 	}
-	return rangeAttribute(attrs, description, "Bounds are compared the way Apple compares the attribute, for example as dotted versions.")
+	return rangeAttribute(attrs, description, "Bounds are sent to Apple as they are.")
 }
 
 // Int64RangeAttribute is a range filter on an integer attribute.
@@ -106,6 +106,15 @@ func ValueFilterAttribute(description string, allowed []string) schema.SetAttrib
 			setvalidator.ValueStringsAre(elementValidators...),
 		},
 	}
+}
+
+// StringFilterAttribute is a filter that takes one value, sent to Apple as it is. An empty string is an error: it would otherwise match every device. allowed, when set, restricts the value to Apple's documented values.
+func StringFilterAttribute(description string, allowed []string) schema.StringAttribute {
+	validators := []validator.String{stringvalidator.LengthAtLeast(1)}
+	if allowed != nil {
+		validators = append(validators, stringvalidator.OneOf(allowed...))
+	}
+	return schema.StringAttribute{Optional: true, Description: description, Validators: validators}
 }
 
 // ToStrings reads a set-of-strings filter attribute, which is null when the filter is not configured.

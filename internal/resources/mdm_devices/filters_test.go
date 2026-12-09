@@ -77,21 +77,20 @@ func TestMdmDevicesFilters(t *testing.T) {
 		query string
 	}{
 		{name: "no filter", body: ``, want: []string{"MAC1", "MAC2", "PHONE1", "PAD1"}},
-		{name: "serial_number", body: `serial_number = ["MAC2"]`, want: []string{"MAC2"}, query: "filter[serialNumber]=MAC2"},
-		{name: "two serial numbers", body: `serial_number = ["PAD1", "MAC1"]`, want: []string{"MAC1", "PAD1"}, query: "filter[serialNumber]=MAC1,PAD1"},
-		{name: "device_name", body: `device_name = ["Lab Mac"]`, want: []string{"MAC2"}, query: "filter[deviceName]=Lab Mac"},
-		{name: "product_family", body: `product_family = ["PRODUCT_FAMILY_IPHONE", "PRODUCT_FAMILY_IPAD"]`, want: []string{"PHONE1", "PAD1"}, query: "filter[productFamily]=PRODUCT_FAMILY_IPAD,PRODUCT_FAMILY_IPHONE"},
-		{name: "model_name", body: `model_name = ["MacBook Pro"]`, want: []string{"MAC1"}, query: "filter[modelName]=MacBook Pro"},
-		{name: "model", body: `model = ["Mac15,6"]`, want: []string{"MAC1"}, query: "filter[model]=Mac15,6"},
-		{name: "os_version", body: `os_version = ["14.7.2", "9.3.5"]`, want: []string{"MAC2", "PAD1"}, query: "filter[osVersion]=14.7.2,9.3.5"},
-		{name: "platform", body: `platform = ["PLATFORM_IOS"]`, want: []string{"PHONE1", "PAD1"}, query: "filter[platform]=PLATFORM_IOS"},
-		{name: "device_capacity", body: `device_capacity = ["128GB"]`, want: []string{"PHONE1"}, query: "filter[deviceCapacity]=128GB"},
-		{name: "enrollment_type", body: `enrollment_type = ["ORGO", "UAORGO"]`, want: []string{"MAC1", "MAC2", "PAD1"}, query: "filter[enrollmentType]=ORGO,UAORGO"},
-		{name: "udid", body: `udid = ["U-MAC2"]`, want: []string{"MAC2"}, query: "filter[udid]=U-MAC2"},
-		{name: "build_version", body: `build_version = ["22C5125e"]`, want: []string{"PHONE1"}, query: "filter[buildVersion]=22C5125e"},
-		{name: "bundle_id", body: `bundle_id = ["com.apple.Safari"]`, want: []string{"MAC1", "MAC2"}, query: "filter[bundleId]=com.apple.Safari"},
-		{name: "app_name", body: `app_name = ["Slack"]`, want: []string{"PHONE1"}, query: "filter[appName]=Slack"},
-		{name: "app_version", body: `app_version = ["17.6"]`, want: []string{"MAC2"}, query: "filter[appVersion]=17.6"},
+		{name: "serial_number", body: `serial_number = "MAC2"`, want: []string{"MAC2"}, query: "filter[serialNumber]=MAC2"},
+		{name: "device_name", body: `device_name = "Lab Mac"`, want: []string{"MAC2"}, query: "filter[deviceName]=Lab Mac"},
+		{name: "product_family", body: `product_family = "PRODUCT_FAMILY_IPHONE"`, want: []string{"PHONE1"}, query: "filter[productFamily]=PRODUCT_FAMILY_IPHONE"},
+		{name: "model_name", body: `model_name = "MacBook Pro"`, want: []string{"MAC1"}, query: "filter[modelName]=MacBook Pro"},
+		{name: "model", body: `model = "Mac15,6"`, want: []string{"MAC1"}, query: "filter[model]=Mac15,6"},
+		{name: "os_version", body: `os_version = "9.3.5"`, want: []string{"PAD1"}, query: "filter[osVersion]=9.3.5"},
+		{name: "platform", body: `platform = "PLATFORM_IOS"`, want: []string{"PHONE1", "PAD1"}, query: "filter[platform]=PLATFORM_IOS"},
+		{name: "device_capacity", body: `device_capacity = "128GB"`, want: []string{"PHONE1"}, query: "filter[deviceCapacity]=128GB"},
+		{name: "enrollment_type", body: `enrollment_type = "UAORGO"`, want: []string{"MAC2"}, query: "filter[enrollmentType]=UAORGO"},
+		{name: "udid", body: `udid = "U-MAC2"`, want: []string{"MAC2"}, query: "filter[udid]=U-MAC2"},
+		{name: "build_version", body: `build_version = "22C5125e"`, want: []string{"PHONE1"}, query: "filter[buildVersion]=22C5125e"},
+		{name: "bundle_id", body: `bundle_id = "com.apple.Safari"`, want: []string{"MAC1", "MAC2"}, query: "filter[bundleId]=com.apple.Safari"},
+		{name: "app_name", body: `app_name = "Slack"`, want: []string{"PHONE1"}, query: "filter[appName]=Slack"},
+		{name: "app_version", body: `app_version = "17.6"`, want: []string{"MAC2"}, query: "filter[appVersion]=17.6"},
 		{name: "os_version_is_release", body: `os_version_is_release = false`, want: []string{"PHONE1"}, query: "filter[osVersionIsRelease]=false"},
 		{name: "is_supervised true", body: `is_supervised = true`, want: []string{"MAC1", "PAD1"}, query: "filter[isSupervised]=true"},
 		{name: "is_supervised false", body: `is_supervised = false`, want: []string{"MAC2", "PHONE1"}, query: "filter[isSupervised]=false"},
@@ -99,16 +98,16 @@ func TestMdmDevicesFilters(t *testing.T) {
 		{name: "is_multi_user", body: `is_multi_user = true`, want: []string{"MAC2"}, query: "filter[isMultiUser]=true"},
 		{name: "is_system_integrity_protection_enabled", body: `is_system_integrity_protection_enabled = true`, want: []string{"MAC1"}, query: "filter[isSystemIntegrityProtectionEnabled]=true"},
 		{name: "is_firewall_enabled", body: `is_firewall_enabled = true`, want: []string{"MAC1"}, query: "filter[isFirewallEnabled]=true"},
-		{name: "is_filevault_enabled", body: `is_filevault_enabled = true`, want: []string{"MAC1"}, query: "filter[isFileVaultEnabled]=true"},
+		{name: "is_file_vault_enabled", body: `is_file_vault_enabled = true`, want: []string{"MAC1"}, query: "filter[isFileVaultEnabled]=true"},
 		{name: "os_version_range gte", body: `os_version_range = { gte = "15.0" }`, want: []string{"MAC1", "PHONE1"}, query: "filter[osVersion][GTE]=15.0"},
 		{name: "os_version_range lt compares numerically", body: `os_version_range = { lt = "10" }`, want: []string{"PAD1"}, query: "filter[osVersion][LT]=10"},
-		{name: "os_version_range gt and lte", body: `os_version_range = { gt = "14.7.2", lte = "15.1" }`, want: []string{"MAC1"}, query: "filter[osVersion][LTE]=15.1"},
+		{name: "os_version_range gt and lte", body: `os_version_range = { gt = "14.7.2", lte = "15.1" }`, want: []string{"MAC1"}, query: "filter[osVersion][GT]=14.7.2&filter[osVersion][LTE]=15.1"},
 		{name: "last_check_in", body: `last_check_in = { gt = "2025-04-01T00:00:00Z" }`, want: []string{"MAC1", "PHONE1"}, query: "filter[lastCheckIn][GT]=2025-04-01T00:00:00Z"},
 		{name: "last_enrollment", body: `last_enrollment = { lte = "2024-06-01T00:00:00Z" }`, want: []string{"MAC2", "PAD1"}, query: "filter[lastEnrollment][LTE]=2024-06-01T00:00:00Z"},
 		{name: "available_device_capacity_in_bytes", body: `available_device_capacity_in_bytes = { lt = 150000000000 }`, want: []string{"MAC2", "PHONE1", "PAD1"}, query: "filter[availableDeviceCapacityInBytes][LT]=150000000000"},
-		{name: "device_capacity_in_bytes", body: `device_capacity_in_bytes = { gte = 200000000000, lte = 512000000000 }`, want: []string{"MAC1", "MAC2"}, query: "filter[deviceCapacityInBytes][GTE]=200000000000"},
+		{name: "device_capacity_in_bytes", body: `device_capacity_in_bytes = { gte = 200000000000, lte = 512000000000 }`, want: []string{"MAC1", "MAC2"}, query: "filter[deviceCapacityInBytes][GTE]=200000000000&filter[deviceCapacityInBytes][LTE]=512000000000"},
 		{name: "app_version_range", body: `app_version_range = { gte = "18" }`, want: []string{"MAC1", "PHONE1"}, query: "filter[appVersion][GTE]=18"},
-		{name: "combined", body: "platform = [\"PLATFORM_MACOS\"]\nis_supervised = false", want: []string{"MAC2"}, query: "filter[isSupervised]=false"},
+		{name: "combined", body: "platform = \"PLATFORM_MACOS\"\nis_supervised = false", want: []string{"MAC2"}, query: "filter[platform]=PLATFORM_MACOS&filter[isSupervised]=false"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -120,24 +119,23 @@ func TestMdmDevicesFilters(t *testing.T) {
 					ConfigStateChecks: serialsCheck(tc.want...),
 				}},
 			})
-			if tc.query == "" {
-				return
-			}
-			found := false
-			for _, r := range s.Requests() {
-				if r.Path != "/v1/mdmDevices" {
-					continue
-				}
-				for key, values := range r.Query {
-					for _, v := range values {
-						if key+"="+v == tc.query {
-							found = true
+			for _, want := range strings.FieldsFunc(tc.query, func(r rune) bool { return r == '&' }) {
+				found := false
+				for _, r := range s.Requests() {
+					if r.Path != "/v1/mdmDevices" {
+						continue
+					}
+					for key, values := range r.Query {
+						for _, v := range values {
+							if key+"="+v == want {
+								found = true
+							}
 						}
 					}
 				}
-			}
-			if !found {
-				t.Errorf("no GET /v1/mdmDevices carried %s", tc.query)
+				if !found {
+					t.Errorf("no GET /v1/mdmDevices carried %s", want)
+				}
 			}
 		})
 	}
@@ -149,13 +147,14 @@ func TestMdmDevicesFilterValidation(t *testing.T) {
 		body string
 		err  string
 	}{
-		{"product_family casing", `product_family = ["PRODUCT_FAMILY_mac"]`, `product_family`},
-		{"product_family is the mdm spelling", `product_family = ["Mac"]`, `product_family`},
-		{"one bad family among good", `product_family = ["PRODUCT_FAMILY_MAC", "Laptop"]`, `Laptop`},
-		{"platform", `platform = ["macOS"]`, `platform`},
-		{"enrollment_type is case sensitive", `enrollment_type = ["orgo"]`, `enrollment_type`},
-		{"empty serial set", `serial_number = []`, `at least 1`},
-		{"empty model element", `model = [""]`, `at least 1`},
+		{"product_family casing", `product_family = "PRODUCT_FAMILY_mac"`, `product_family`},
+		{"product_family is the mdm spelling", `product_family = "Mac"`, `product_family`},
+		{"bad family", `product_family = "Laptop"`, `Laptop`},
+		{"a list is not accepted", `serial_number = ["MAC1"]`, `(?i)string`},
+		{"platform", `platform = "macOS"`, `platform`},
+		{"enrollment_type is case sensitive", `enrollment_type = "orgo"`, `enrollment_type`},
+		{"empty serial number", `serial_number = ""`, `at least 1`},
+		{"empty model", `model = ""`, `at least 1`},
 		{"bad date", `last_check_in = { gt = "yesterday" }`, `RFC 3339`},
 		{"empty range", `last_enrollment = {}`, `at least one`},
 		{"empty version bound", `os_version_range = { gte = "" }`, `at least 1`},
@@ -186,14 +185,12 @@ func TestMdmDevicesFilterEnumsAreDocumented(t *testing.T) {
 	for attr, values := range enums {
 		t.Run(attr, func(t *testing.T) {
 			fleet(t)
-			quoted := make([]string, len(values))
-			for i, v := range values {
-				quoted[i] = fmt.Sprintf("%q", v)
+			for _, v := range values {
+				resource.UnitTest(t, resource.TestCase{
+					ProtoV6ProviderFactories: acctest.ProviderFactories,
+					Steps:                    []resource.TestStep{{Config: filterConfig(fmt.Sprintf("%s = %q", attr, v))}},
+				})
 			}
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: acctest.ProviderFactories,
-				Steps:                    []resource.TestStep{{Config: filterConfig(fmt.Sprintf("%s = [%s]", attr, strings.Join(quoted, ", ")))}},
-			})
 		})
 	}
 }
@@ -225,14 +222,14 @@ func TestMdmDevicesDeterministicID(t *testing.T) {
 	fleet(t)
 	config := `
 data "axm_mdm_devices" "a" {
-  platform             = ["PLATFORM_MACOS", "PLATFORM_IOS"]
+  platform             = "PLATFORM_MACOS"
   is_supervised        = true
   os_version_range     = { gte = "15.0" }
 }
 data "axm_mdm_devices" "b" {
   os_version_range     = { gte = "15.0" }
   is_supervised        = true
-  platform             = ["PLATFORM_IOS", "PLATFORM_MACOS"]
+  platform             = "PLATFORM_MACOS"
 }
 data "axm_mdm_devices" "c" {
   is_supervised = false
@@ -261,4 +258,25 @@ data "axm_mdm_devices" "none" {}
 	if ids["none"] == "" || strings.ContainsAny(ids["none"], " :") {
 		t.Errorf("id %q is not a hash", ids["none"])
 	}
+}
+
+// TestMdmDevicesModelIsSentUnsplit checks a model identifier, which contains a comma, reaches Apple as one value.
+func TestMdmDevicesModelIsSentUnsplit(t *testing.T) {
+	s := fleet(t)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            filterConfig(`model = "Mac15,6"`),
+			ConfigStateChecks: serialsCheck("MAC1"),
+		}},
+	})
+	for _, r := range s.Requests() {
+		if r.Path == "/v1/mdmDevices" && len(r.Query["filter[model]"]) > 0 {
+			if got := r.Query["filter[model]"]; len(got) != 1 || got[0] != "Mac15,6" {
+				t.Errorf("filter[model] = %q, want the single value Mac15,6", got)
+			}
+			return
+		}
+	}
+	t.Error("no GET /v1/mdmDevices carried filter[model]")
 }

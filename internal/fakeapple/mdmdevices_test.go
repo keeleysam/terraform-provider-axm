@@ -76,12 +76,13 @@ func TestFakeMdmDevicesFilters(t *testing.T) {
 		want   []string
 	}{
 		{"none", nil, []string{"MAC1", "PAD1"}},
-		{"serial list", url.Values{"filter[serialNumber]": {"PAD1,MAC1"}}, []string{"MAC1", "PAD1"}},
+		{"serial", url.Values{"filter[serialNumber]": {"PAD1"}}, []string{"PAD1"}},
+		{"values are not split on commas", url.Values{"filter[serialNumber]": {"PAD1,MAC1"}}, nil},
 		{"platform", url.Values{"filter[platform]": {"PLATFORM_IOS"}}, []string{"PAD1"}},
 		{"model with a comma", url.Values{"filter[model]": {"Mac15,6"}}, []string{"MAC1"}},
 		{"model name", url.Values{"filter[modelName]": {"iPad Air"}}, []string{"PAD1"}},
 		{"enrollment type is case sensitive", url.Values{"filter[enrollmentType]": {"orgo"}}, nil},
-		{"enrollment type", url.Values{"filter[enrollmentType]": {"ORGO,BYOD"}}, []string{"MAC1", "PAD1"}},
+		{"enrollment type", url.Values{"filter[enrollmentType]": {"BYOD"}}, []string{"PAD1"}},
 		{"flag true", url.Values{"filter[isSupervised]": {"true"}}, []string{"MAC1"}},
 		{"flag false", url.Values{"filter[isSupervised]": {"false"}}, []string{"PAD1"}},
 		{"os version release", url.Values{"filter[osVersionIsRelease]": {"true"}}, []string{"MAC1"}},

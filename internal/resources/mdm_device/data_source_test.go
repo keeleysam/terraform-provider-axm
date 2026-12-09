@@ -56,7 +56,7 @@ func TestMdmDeviceDataSourceSchema(t *testing.T) {
 
 	computedAttrs := []string{
 		"type", "bluetooth_mac_address", "device_erase_status", "device_lock_status",
-		"device_model", "device_name", "ethernet_mac_address", "is_filevault_enabled",
+		"device_model", "device_name", "ethernet_mac_address", "is_file_vault_enabled",
 		"is_firewall_enabled", "last_check_in_date_time", "lost_mode_status",
 		"os_version", "platform", "serial_number", "storage_free_capacity",
 		"storage_total_capacity", "wifi_mac_address",

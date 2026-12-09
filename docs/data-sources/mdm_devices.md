@@ -3,12 +3,12 @@
 page_title: "axm_mdm_devices Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Get a list of devices enrolled in Apple Device Management service, optionally narrowed with filters. Filters combine with AND.
+  Lists devices enrolled in Apple Business's built-in device management (the APPLE_MDM server), optionally narrowed with filters. Devices managed by a third-party MDM server are not returned; axm_org_devices lists every device in the organization. Every filter takes a single value, and filters combine with AND. Apple's built-in device management was not available for live testing, so the filters have been checked only against Apple's documentation and a fake of the API; where Apple does not say how a filter matches, the description says so.
 ---
 
 # axm_mdm_devices (Data Source)
 
-Get a list of devices enrolled in Apple Device Management service, optionally narrowed with filters. Filters combine with AND.
+Lists devices enrolled in Apple Business's built-in device management (the `APPLE_MDM` server), optionally narrowed with filters. Devices managed by a third-party MDM server are not returned; `axm_org_devices` lists every device in the organization. Every filter takes a single value, and filters combine with AND. Apple's built-in device management was not available for live testing, so the filters have been checked only against Apple's documentation and a fake of the API; where Apple does not say how a filter matches, the description says so.
 
 ## Example Usage
 
@@ -16,13 +16,13 @@ Get a list of devices enrolled in Apple Device Management service, optionally na
 # Every device enrolled in Apple's built-in device management.
 data "axm_mdm_devices" "all" {}
 
-output "all" {
-  value = data.axm_mdm_devices.all
+output "all_serial_numbers" {
+  value = data.axm_mdm_devices.all.devices[*].serial_number
 }
 
-# Filters combine with AND. This returns supervised Apple silicon Macs on macOS 15 or later.
+# Filters combine with AND. This returns supervised Apple silicon Macs on macOS 15 or later (Apple does not document how it orders versions, so check the result).
 data "axm_mdm_devices" "current_macs" {
-  platform         = ["PLATFORM_MACOS"]
+  platform         = "PLATFORM_MACOS"
   is_supervised    = true
   is_apple_silicon = true
 
@@ -31,18 +31,18 @@ data "axm_mdm_devices" "current_macs" {
   }
 }
 
-# Several values match with OR. This returns iPhones and iPads that checked in this year.
-data "axm_mdm_devices" "active_phones_and_tablets" {
-  product_family = ["PRODUCT_FAMILY_IPHONE", "PRODUCT_FAMILY_IPAD"]
+# Every filter takes a single value, unlike the set-valued filters of axm_org_devices. This returns iPhones that checked in since the start of 2026.
+data "axm_mdm_devices" "active_phones" {
+  product_family = "PRODUCT_FAMILY_IPHONE"
 
   last_check_in = {
-    gte = "2025-01-01T00:00:00Z"
+    gte = "2026-01-01T00:00:00Z"
   }
 }
 
 # Devices with Safari 17 or older installed that are short of free storage.
 data "axm_mdm_devices" "needs_attention" {
-  bundle_id = ["com.apple.Safari"]
+  bundle_id = "com.apple.Safari"
 
   app_version_range = {
     lt = "18"
@@ -59,38 +59,38 @@ data "axm_mdm_devices" "needs_attention" {
 
 ### Optional
 
-- `app_name` (Set of String) Only return devices with an app installed that has one of these names.
-- `app_version` (Set of String) Only return devices with an app installed that has exactly one of these versions.
-- `app_version_range` (Attributes) Only return devices with an app installed whose version is within this range. At least one bound is required. Bounds are compared the way Apple compares the attribute, for example as dotted versions. (see [below for nested schema](#nestedatt--app_version_range))
+- `app_name` (String) Only return devices with an app installed that has this name.
+- `app_version` (String) Only return devices with an app installed that has exactly this version. Apple uses the same query parameter for `app_version_range` and does not document what happens when both are set.
+- `app_version_range` (Attributes) Only return devices with an app installed whose version is within this range. At least one bound is required. Bounds are sent to Apple as they are. (see [below for nested schema](#nestedatt--app_version_range))
 - `available_device_capacity_in_bytes` (Attributes) Only return devices whose available storage, in bytes, is within this range. At least one bound is required. Bounds are whole numbers. (see [below for nested schema](#nestedatt--available_device_capacity_in_bytes))
-- `build_version` (Set of String) Only return devices running these operating system build versions.
-- `bundle_id` (Set of String) Only return devices with an app installed that has one of these bundle identifiers. Combined with app_name, app_version and app_version_range, one installed app has to match all of them.
-- `device_capacity` (Set of String) Only return devices with these storage capacities, as Apple writes them, such as 512GB.
+- `build_version` (String) Only return devices running this operating system build version.
+- `bundle_id` (String) Only return devices with an app installed that has this bundle identifier. Apple does not document whether `app_name`, `app_version` and `app_version_range` must then match the same app or may match different apps on the device.
+- `device_capacity` (String) Only return devices with this storage capacity, as Apple writes it, such as 512GB.
 - `device_capacity_in_bytes` (Attributes) Only return devices whose total storage, in bytes, is within this range. At least one bound is required. Bounds are whole numbers. (see [below for nested schema](#nestedatt--device_capacity_in_bytes))
-- `device_name` (Set of String) Only return devices with these names.
-- `enrollment_type` (Set of String) Only return devices with these enrollment types: ORGO, UAORGO or BYOD. Values are case-sensitive.
+- `device_name` (String) Only return devices with this name.
+- `enrollment_type` (String) Only return devices with this enrollment type: ORGO, UAORGO or BYOD. Values are case-sensitive.
 - `is_apple_silicon` (Boolean) Only return devices that do (true) or do not (false) use Apple silicon.
-- `is_filevault_enabled` (Boolean) Only return devices with FileVault enabled (true) or disabled (false).
+- `is_file_vault_enabled` (Boolean) Only return devices with FileVault enabled (true) or disabled (false).
 - `is_firewall_enabled` (Boolean) Only return devices with the firewall enabled (true) or disabled (false).
 - `is_multi_user` (Boolean) Only return devices that are (true) or are not (false) in multi-user mode.
 - `is_supervised` (Boolean) Only return devices that are (true) or are not (false) supervised.
 - `is_system_integrity_protection_enabled` (Boolean) Only return devices with System Integrity Protection enabled (true) or disabled (false).
 - `last_check_in` (Attributes) Only return devices that last checked in within this range. At least one bound is required. Bounds are RFC 3339 timestamps such as 2025-01-01T00:00:00Z. (see [below for nested schema](#nestedatt--last_check_in))
 - `last_enrollment` (Attributes) Only return devices that last enrolled within this range. At least one bound is required. Bounds are RFC 3339 timestamps such as 2025-01-01T00:00:00Z. (see [below for nested schema](#nestedatt--last_enrollment))
-- `model` (Set of String) Only return devices with these model identifiers, such as Mac15,6. Apple separates several values with commas, so a model identifier that itself contains a comma is safest used on its own.
-- `model_name` (Set of String) Only return devices with these marketing model names, such as MacBook Pro.
-- `os_version` (Set of String) Only return devices running exactly these operating system versions.
+- `model` (String) Only return devices with this model identifier, such as Mac15,6. The value is sent to Apple as it is.
+- `model_name` (String) Only return devices with this marketing model name, such as MacBook Pro.
+- `os_version` (String) Only return devices running exactly this operating system version. Apple uses the same query parameter for `os_version_range` and does not document what happens when both are set.
 - `os_version_is_release` (Boolean) Only return devices whose operating system version is (true) or is not (false) a release version.
-- `os_version_range` (Attributes) Only return devices whose operating system version is within this range, compared as a version (so 9.3.5 is below 15.0). At least one bound is required. Bounds are compared the way Apple compares the attribute, for example as dotted versions. (see [below for nested schema](#nestedatt--os_version_range))
-- `platform` (Set of String) Only return devices on these platforms: PLATFORM_MACOS, PLATFORM_IOS, PLATFORM_TVOS or PLATFORM_VISIONOS.
-- `product_family` (Set of String) Only return devices of these product families: PRODUCT_FAMILY_UNKNOWN, PRODUCT_FAMILY_IPAD, PRODUCT_FAMILY_IPOD, PRODUCT_FAMILY_IPHONE, PRODUCT_FAMILY_APPLE_TV, PRODUCT_FAMILY_MAC, PRODUCT_FAMILY_WATCH or PRODUCT_FAMILY_VISION.
-- `serial_number` (Set of String) Only return devices with these serial numbers.
+- `os_version_range` (Attributes) Only return devices whose operating system version is within this range, such as `gte = "15.0"`. Apple does not document whether it compares versions numerically (9.3.5 below 15.0) or as text. At least one bound is required. Bounds are sent to Apple as they are. (see [below for nested schema](#nestedatt--os_version_range))
+- `platform` (String) Only return devices on this platform: PLATFORM_MACOS, PLATFORM_IOS, PLATFORM_TVOS or PLATFORM_VISIONOS.
+- `product_family` (String) Only return devices of this product family: PRODUCT_FAMILY_UNKNOWN, PRODUCT_FAMILY_IPAD, PRODUCT_FAMILY_IPOD, PRODUCT_FAMILY_IPHONE, PRODUCT_FAMILY_APPLE_TV, PRODUCT_FAMILY_MAC, PRODUCT_FAMILY_WATCH or PRODUCT_FAMILY_VISION.
+- `serial_number` (String) Only return the device with this serial number.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
-- `udid` (Set of String) Only return devices with these unique device identifiers (UDIDs).
+- `udid` (String) Only return devices with this unique device identifier (UDID).
 
 ### Read-Only
 
-- `devices` (Attributes List) List of MDM-enrolled devices. (see [below for nested schema](#nestedatt--devices))
+- `devices` (Attributes List) The devices that match every filter, in the order Apple returns them. (see [below for nested schema](#nestedatt--devices))
 - `id` (String) Identifier of the data source: a hash of the filter values, so it is the same for the same filters.
 
 <a id="nestedatt--app_version_range"></a>
@@ -170,17 +170,14 @@ Optional:
 <a id="nestedatt--devices"></a>
 ### Nested Schema for `devices`
 
-Required:
-
-- `id` (String) The opaque resource ID that uniquely identifies the resource.
-
 Read-Only:
 
-- `device_capacity` (String) The storage capacity of the device, as a human-readable string.
+- `device_capacity` (String) The storage capacity of the device, as a human-readable string such as 512GB.
 - `device_name` (String) The name of the device.
 - `enrolled_user_id` (String) The unique identifier of the user enrolled with the device.
+- `id` (String) The device's ID in Apple's built-in device management. Apple's examples show it equal to the serial number, which has not been checked against a live device; pass this value, not the serial number, to `axm_mdm_device`.
 - `installed_app_count` (Number) The number of apps installed on the device.
 - `model` (String) The model identifier of the device.
-- `product_family` (String) The product family of the device.
+- `product_family` (String) The product family of the device: `PRODUCT_FAMILY_UNKNOWN`, `PRODUCT_FAMILY_IPAD`, `PRODUCT_FAMILY_IPOD`, `PRODUCT_FAMILY_IPHONE`, `PRODUCT_FAMILY_APPLE_TV`, `PRODUCT_FAMILY_MAC`, `PRODUCT_FAMILY_WATCH` or `PRODUCT_FAMILY_VISION`. `axm_org_devices` spells product families differently (`iPhone`, `Mac`).
 - `serial_number` (String) The serial number of the device.
-- `type` (String) The type of the resource.
+- `type` (String) The resource type. Always `mdmDevices`.

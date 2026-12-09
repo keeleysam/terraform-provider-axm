@@ -224,11 +224,6 @@ func (s *Server) listMdmDevices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": data, "links": links, "meta": meta})
 }
 
-// valueMatches reports whether a filter value matches an attribute. Apple separates several values with commas, but model identifiers such as Mac15,6 contain commas themselves and Apple does not say how it tells them apart, so the whole parameter value is tried as one value before it is split.
-func valueMatches(param, actual string) bool {
-	return param == actual || slices.Contains(strings.Split(param, ","), actual)
-}
-
 // rangeKind is how a range filter compares a device value with a bound: valid checks the bound, compare returns the sign of device against bound and false when the device has no comparable value.
 type rangeKind struct {
 	valid   func(bound string) bool
@@ -365,10 +360,10 @@ func (s *Server) mdmDeviceMatcher(w http.ResponseWriter, r *http.Request) (match
 		switch {
 		case !hasOp && mdmDeviceValueFilters[name] != nil:
 			get := mdmDeviceValueFilters[name]
-			preds = append(preds, func(d *MdmDevice) bool { return valueMatches(value, get(d)) })
+			preds = append(preds, func(d *MdmDevice) bool { return value == get(d) })
 		case !hasOp && mdmAppValueFilters[name] != nil:
 			get := mdmAppValueFilters[name]
-			appPreds = append(appPreds, func(a MdmInstalledApp) bool { return valueMatches(value, get(a)) })
+			appPreds = append(appPreds, func(a MdmInstalledApp) bool { return value == get(a) })
 		case !hasOp && mdmDeviceFlagFilters[name] != nil:
 			if value != "true" && value != "false" {
 				s.parameterError(w, fmt.Sprintf("'%s' is not a valid Boolean for '%s'", value, key))

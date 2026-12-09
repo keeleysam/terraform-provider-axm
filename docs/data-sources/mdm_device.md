@@ -3,22 +3,31 @@
 page_title: "axm_mdm_device Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Get detailed information about a device enrolled in Apple Device Management service.
+  Fetches the details of one device enrolled in Apple Business's built-in device management (the APPLE_MDM server), such as its operating system, security settings and installed apps. Devices managed by a third-party MDM server are not covered; axm_org_device reads any device in the organization. Apple's built-in device management was not available for live testing, so this data source has been checked only against Apple's documentation.
 ---
 
 # axm_mdm_device (Data Source)
 
-Get detailed information about a device enrolled in Apple Device Management service.
+Fetches the details of one device enrolled in Apple Business's built-in device management (the `APPLE_MDM` server), such as its operating system, security settings and installed apps. Devices managed by a third-party MDM server are not covered; `axm_org_device` reads any device in the organization. Apple's built-in device management was not available for live testing, so this data source has been checked only against Apple's documentation.
 
 ## Example Usage
 
 ```terraform
+# Look up the device's ID by serial number, then read its details.
+data "axm_mdm_devices" "by_serial" {
+  serial_number = "C02X1234ABCD"
+}
+
 data "axm_mdm_device" "example" {
-  id = "DEE58089D88646E78395FE80BEAAFF94"
+  id = one(data.axm_mdm_devices.by_serial.devices).id
 }
 
 output "example_device" {
-  value = data.axm_mdm_device.example
+  value = {
+    os_version            = data.axm_mdm_device.example.os_version
+    is_file_vault_enabled = data.axm_mdm_device.example.is_file_vault_enabled
+    last_check_in         = data.axm_mdm_device.example.last_check_in_date_time
+  }
 }
 
 # The apps installed on the device (Apple returns at most 100).
@@ -32,7 +41,7 @@ output "installed_bundle_ids" {
 
 ### Required
 
-- `id` (String) The opaque resource ID that uniquely identifies the resource.
+- `id` (String) The device's ID in Apple's built-in device management. Apple's examples show it equal to the serial number, which has not been checked against a live device, so look it up with `axm_mdm_devices` (for example with its `serial_number` filter) rather than assuming.
 
 ### Optional
 
@@ -44,8 +53,8 @@ output "installed_bundle_ids" {
 - `bluetooth_mac_address` (String) The Bluetooth MAC address of the device.
 - `build_version` (String) The build version of the device's operating system.
 - `device_capacity_in_bytes` (Number) The total storage capacity of the device, in bytes.
-- `device_erase_status` (String) The erase status of the device.
-- `device_lock_status` (String) The lock status of the device.
+- `device_erase_status` (String) The erase status of the device: `NOT_ERASED` or `ERASED`.
+- `device_lock_status` (String) The lock status of the device: `LOCKED` or `UNLOCKED`.
 - `device_model` (String) The model of the device.
 - `device_name` (String) The name of the device.
 - `ethernet_mac_address` (String) The Ethernet MAC address of the device.
@@ -53,7 +62,7 @@ output "installed_bundle_ids" {
 - `installed_apps` (Attributes List) The apps installed on the device. Apple returns at most 100. (see [below for nested schema](#nestedatt--installed_apps))
 - `is_apple_silicon` (Boolean) A Boolean value indicating whether the device uses Apple silicon.
 - `is_declarative_management_enabled` (Boolean) A Boolean value indicating whether declarative management is enabled on the device.
-- `is_filevault_enabled` (Boolean) A Boolean value indicating whether FileVault is enabled on the device.
+- `is_file_vault_enabled` (Boolean) A Boolean value indicating whether FileVault is enabled on the device.
 - `is_firewall_enabled` (Boolean) A Boolean value indicating whether the firewall is enabled on the device.
 - `is_multi_user` (Boolean) A Boolean value indicating whether the device is in multi-user mode.
 - `is_supervised` (Boolean) A Boolean value indicating whether the device is supervised.
@@ -61,14 +70,14 @@ output "installed_bundle_ids" {
 - `is_user_approved_mdm` (Boolean) A Boolean value indicating whether the device has user-approved MDM enrollment.
 - `last_check_in_date_time` (String) The date and time the device last checked in.
 - `last_enrollment` (String) The date and time of the device's last enrollment.
-- `lost_mode_status` (String) The lost mode status of the device.
+- `lost_mode_status` (String) The Lost Mode status of the device: `ENABLED` or `DISABLED`.
 - `meid` (List of String) The Mobile Equipment Identifier numbers of the device.
 - `os_version` (String) The operating system version of the device.
-- `platform` (String) The platform of the device.
+- `platform` (String) The platform of the device: `PLATFORM_MACOS`, `PLATFORM_IOS` (iOS and iPadOS), `PLATFORM_TVOS` or `PLATFORM_VISIONOS`.
 - `serial_number` (String) The serial number of the device.
-- `storage_free_capacity` (Number, Deprecated) The free storage capacity of the device, in gigabytes.
-- `storage_total_capacity` (Number, Deprecated) The total storage capacity of the device, in gigabytes.
-- `type` (String) The type of the resource.
+- `storage_free_capacity` (Number, Deprecated) The free storage capacity of the device, in gigabytes. Deprecated by Apple: use `available_device_capacity_in_bytes`.
+- `storage_total_capacity` (Number, Deprecated) The total storage capacity of the device, in gigabytes. Deprecated by Apple: use `device_capacity_in_bytes`.
+- `type` (String) The resource type. Always `mdmDeviceDetails`.
 - `udid` (String) The unique device identifier (UDID) of the device.
 - `wifi_mac_address` (String) The Wi-Fi MAC address of the device.
 

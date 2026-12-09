@@ -20,8 +20,7 @@ import (
 
 var _ datasource.DataSource = &MdmDevicesDataSource{}
 
-// NewMdmDevicesDataSource returns a new data source for all
-// MDM-enrolled devices.
+// NewMdmDevicesDataSource returns a new data source for all MDM-enrolled devices.
 func NewMdmDevicesDataSource() datasource.DataSource {
 	return &MdmDevicesDataSource{}
 }
@@ -63,17 +62,17 @@ func (d *MdmDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 		},
 		"timeouts": timeouts.Attributes(ctx),
 		"devices": schema.ListNestedAttribute{
-			Description: "List of MDM-enrolled devices.",
+			Description: "The devices that match every filter, in the order Apple returns them.",
 			Computed:    true,
 			NestedObject: schema.NestedAttributeObject{
 				Attributes: map[string]schema.Attribute{
 					"id": schema.StringAttribute{
-						Required:    true,
-						Description: "The opaque resource ID that uniquely identifies the resource.",
+						Computed:    true,
+						Description: "The device's ID in Apple's built-in device management. Apple's examples show it equal to the serial number, which has not been checked against a live device; pass this value, not the serial number, to `axm_mdm_device`.",
 					},
 					"type": schema.StringAttribute{
 						Computed:    true,
-						Description: "The type of the resource.",
+						Description: "The resource type. Always `mdmDevices`.",
 					},
 					"device_name": schema.StringAttribute{
 						Computed:    true,
@@ -85,7 +84,7 @@ func (d *MdmDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 					},
 					"product_family": schema.StringAttribute{
 						Computed:    true,
-						Description: "The product family of the device.",
+						Description: "The product family of the device: `PRODUCT_FAMILY_UNKNOWN`, `PRODUCT_FAMILY_IPAD`, `PRODUCT_FAMILY_IPOD`, `PRODUCT_FAMILY_IPHONE`, `PRODUCT_FAMILY_APPLE_TV`, `PRODUCT_FAMILY_MAC`, `PRODUCT_FAMILY_WATCH` or `PRODUCT_FAMILY_VISION`. `axm_org_devices` spells product families differently (`iPhone`, `Mac`).",
 					},
 					"serial_number": schema.StringAttribute{
 						Computed:    true,
@@ -97,7 +96,7 @@ func (d *MdmDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 					},
 					"device_capacity": schema.StringAttribute{
 						Computed:    true,
-						Description: "The storage capacity of the device, as a human-readable string.",
+						Description: "The storage capacity of the device, as a human-readable string such as 512GB.",
 					},
 					"installed_app_count": schema.Int64Attribute{
 						Computed:    true,
@@ -109,7 +108,7 @@ func (d *MdmDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 	}
 	maps.Copy(attributes, filterAttributes())
 	resp.Schema = schema.Schema{
-		Description: "Get a list of devices enrolled in Apple Device Management service, optionally narrowed with filters. Filters combine with AND.",
+		Description: "Lists devices enrolled in Apple Business's built-in device management (the `APPLE_MDM` server), optionally narrowed with filters. Devices managed by a third-party MDM server are not returned; `axm_org_devices` lists every device in the organization. Every filter takes a single value, and filters combine with AND. Apple's built-in device management was not available for live testing, so the filters have been checked only against Apple's documentation and a fake of the API; where Apple does not say how a filter matches, the description says so.",
 		Attributes:  attributes,
 	}
 }
