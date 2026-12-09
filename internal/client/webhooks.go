@@ -53,17 +53,34 @@ type WebhookDeliveryResponse struct {
 
 // WebhookDeliveriesResponse represents a response that contains webhook deliveries.
 type WebhookDeliveriesResponse struct {
-	Data  []WebhookDelivery  `json:"data"`
-	Links PagedDocumentLinks `json:"links"`
-	Meta  Meta               `json:"meta"`
+	Data     []WebhookDelivery  `json:"data"`
+	Included []WebhookEvent     `json:"included,omitempty"`
+	Links    PagedDocumentLinks `json:"links"`
+	Meta     Meta               `json:"meta"`
 }
 
-// WebhookDelivery represents a webhook delivery resource.
+// WebhookDelivery represents a webhook delivery resource. Event is not part of the wire format: GetWebhookDeliveries fills it from the response's included events when the request asked for include=event, and leaves it nil otherwise.
 type WebhookDelivery struct {
 	Type          string                    `json:"type"`
 	ID            string                    `json:"id"`
 	Attributes    WebhookDeliveryAttributes `json:"attributes"`
 	Relationships WebhookDeliveryRelations  `json:"relationships"`
+	Event         *WebhookEvent             `json:"-"`
+}
+
+// WebhookEvent represents the event a delivery sent, as included in a deliveries response.
+type WebhookEvent struct {
+	Type       string                 `json:"type"`
+	ID         string                 `json:"id"`
+	Attributes WebhookEventAttributes `json:"attributes"`
+}
+
+// WebhookEventAttributes describes a webhook event.
+type WebhookEventAttributes struct {
+	EventType       string `json:"eventType,omitempty"`
+	Payload         string `json:"payload,omitempty"`
+	IsPingEvent     bool   `json:"isPingEvent"`
+	CreatedDateTime string `json:"createdDateTime,omitempty"`
 }
 
 // WebhookDeliveryAttributes describes a webhook delivery.
@@ -348,6 +365,13 @@ func (c *Client) GetWebhookDeliveries(ctx context.Context, webhookID string, que
 			var response WebhookDeliveriesResponse
 			if err := json.UnmarshalRead(resp.Body, &response); err != nil {
 				return fmt.Errorf("failed to decode response JSON: %w", err)
+			}
+			events := make(map[string]*WebhookEvent, len(response.Included))
+			for i := range response.Included {
+				events[response.Included[i].ID] = &response.Included[i]
+			}
+			for i := range response.Data {
+				response.Data[i].Event = events[response.Data[i].Relationships.Event.Data.ID]
 			}
 			allDeliveries = append(allDeliveries, response.Data...)
 			nextCursor = response.Meta.Paging.NextCursor

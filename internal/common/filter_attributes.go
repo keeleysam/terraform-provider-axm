@@ -159,6 +159,9 @@ func FilterID(params url.Values) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// RFC3339Validator rejects strings that are not RFC 3339 timestamps, for filters that take a single date-time rather than a range.
+func RFC3339Validator() validator.String { return rfc3339Validator{} }
+
 // rfc3339Validator rejects strings that are not RFC 3339 timestamps.
 type rfc3339Validator struct{}
 

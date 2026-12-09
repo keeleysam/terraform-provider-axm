@@ -5,7 +5,6 @@ package users
 
 import (
 	"context"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -234,7 +233,7 @@ func (d *UsersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		data.Users = append(data.Users, flattenUser(user))
 	}
 
-	data.ID = types.StringValue(time.Now().UTC().String())
+	data.ID = types.StringValue(common.DataSourceID("axm_users", nil))
 
 	tflog.Debug(ctx, "Read users", map[string]any{
 		"user_count": len(data.Users),

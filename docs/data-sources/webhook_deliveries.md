@@ -3,22 +3,37 @@
 page_title: "axm_webhook_deliveries Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches delivery history for an Apple Business Manager webhook.
+  Fetches the delivery history of a webhook in Apple Business: the state, times, request URL and endpoint response of each delivery, and optionally the event it sent. Use it to find failed deliveries to resend with the axm_webhook_redelivery action. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_webhook_deliveries (Data Source)
 
-Fetches delivery history for an Apple Business Manager webhook.
+Fetches the delivery history of a webhook in Apple Business: the state, times, request URL and endpoint response of each delivery, and optionally the event it sent. Use it to find failed deliveries to resend with the `axm_webhook_redelivery` action. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
-data "axm_webhook_deliveries" "example" {
-  webhook_id = "webhook-12345"
+variable "webhook_id" {
+  type        = string
+  description = "The webhook whose deliveries to list, for example axm_webhook.device_changes.id."
 }
 
-output "webhook_deliveries" {
-  value = data.axm_webhook_deliveries.example.deliveries
+# Failed deliveries created on 1 November 2026, with the event each one sent.
+data "axm_webhook_deliveries" "failed" {
+  webhook_id                    = var.webhook_id
+  delivery_state                = "FAILED"
+  created_date_time_at_or_after = "2026-11-01T00:00:00Z"
+  created_date_time_at_before   = "2026-11-02T00:00:00Z"
+  include_event                 = true
+}
+
+output "failed_deliveries" {
+  value = [for delivery in data.axm_webhook_deliveries.failed.deliveries : {
+    id          = delivery.id
+    event_type  = delivery.event.event_type
+    http_status = delivery.response_http_status_code
+    error       = delivery.error_message
+  }]
 }
 ```
 
@@ -31,12 +46,16 @@ output "webhook_deliveries" {
 
 ### Optional
 
+- `created_date_time_at_before` (String) Only return deliveries created before this RFC 3339 date and time, such as 2026-12-01T00:00:00Z.
+- `created_date_time_at_or_after` (String) Only return deliveries created at or after this RFC 3339 date and time, such as 2026-11-01T00:00:00Z.
+- `delivery_state` (String) Only return deliveries in this state: `SUCCEEDED`, `FAILED` or `PENDING`. Apple documents one value for this filter, so to fetch two states use two data sources.
+- `include_event` (Boolean) Whether to ask Apple for the event each delivery sent, which fills in the event attribute of every delivery. Defaults to false, which leaves event null.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
 - `deliveries` (Attributes List) The webhook's deliveries. (see [below for nested schema](#nestedatt--deliveries))
-- `id` (String) Identifier for this data source.
+- `id` (String) A hash of `webhook_id` and the filter values, so the same arguments always give the same ID.
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
@@ -52,12 +71,24 @@ Optional:
 Read-Only:
 
 - `created_date_time` (String) The date and time the delivery was created.
-- `delivery_state` (String) The delivery state: SUCCEEDED, FAILED, or PENDING.
+- `delivery_state` (String) The delivery state: `SUCCEEDED`, `FAILED` or `PENDING`.
 - `error_message` (String) The error message, if delivery failed.
+- `event` (Attributes) The event the delivery sent. Null unless include_event is true. (see [below for nested schema](#nestedatt--deliveries--event))
 - `event_id` (String) The ID of the event associated with the delivery.
 - `id` (String) The delivery ID.
 - `redelivery` (Boolean) Whether this delivery is a redelivery.
 - `request_url` (String) The webhook URL to which the delivery was sent.
-- `response_body` (String) The response body returned by the webhook endpoint.
+- `response_body` (String) The response body returned by the webhook endpoint. It is whatever your endpoint sent back and is stored in state.
 - `response_http_status_code` (Number) The HTTP status code returned by the webhook endpoint.
 - `sent_date_time` (String) The date and time the delivery was sent.
+
+<a id="nestedatt--deliveries--event"></a>
+### Nested Schema for `deliveries.event`
+
+Read-Only:
+
+- `created_date_time` (String) The date and time the event was created.
+- `event_type` (String) The event type: `ORG_DEVICE_ATTRIBUTE_CHANGED`, `ORG_DEVICE_ATTRIBUTE_MIGRATION_DETAILS_CHANGED`, `ORG_DEVICE_RELATIONSHIP_ASSIGNED_SERVER_CHANGED` or `ORG_DEVICE_RELATIONSHIP_WARRANTY_CHANGED`.
+- `id` (String) The event ID.
+- `is_ping_event` (Boolean) Whether the event is a ping event.
+- `payload` (String) The payload of the event, a JSON document in a string. It carries device details such as serial numbers and is stored in state. Apple describes each event's payload in [Understanding Apple Business API webhook events](https://developer.apple.com/documentation/apple-school-and-business-manager-api/understanding-apple-business-api-webhook-events).

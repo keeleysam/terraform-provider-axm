@@ -40,6 +40,9 @@ type mdmServer struct {
 	id      string
 	created string
 	updated string
+
+	lastConnected   any
+	lastConnectedIP any
 	MdmServerState
 }
 
@@ -88,6 +91,18 @@ func (s *Server) AddMdmServer(name string, families ...string) string {
 		}
 	}
 	return s.newMdmServer(name, families, true, mdmServerCertificate{}).id
+}
+
+// SetMdmServerLastConnected sets when and from where the server last connected, which Apple reports as lastConnectedDateTime and lastConnectedIp. A new server has never connected, so both are null until this is called.
+func (s *Server) SetMdmServerLastConnected(id, dateTime, ip string) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.mdmServers[id]
+	if !ok {
+		s.t.Fatalf("fakeapple: no MDM server %q", id)
+	}
+	m.lastConnected, m.lastConnectedIP = dateTime, ip
 }
 
 // MdmServer returns the state of the server with the given ID, including servers deleted through the API.
@@ -178,8 +193,8 @@ func (s *Server) mdmServerResource(m *mdmServer, fields []string) map[string]any
 		"status":                 "ACTIVE",
 		"enableMdmDisownFlag":    m.DisownFlag,
 		"defaultProductFamilies": families,
-		"lastConnectedDateTime":  nil,
-		"lastConnectedIp":        nil,
+		"lastConnectedDateTime":  m.lastConnected,
+		"lastConnectedIp":        m.lastConnectedIP,
 		"createdDateTime":        m.created,
 		"updatedDateTime":        m.updated,
 	}

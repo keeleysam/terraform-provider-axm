@@ -5,7 +5,6 @@ package organizational_units
 
 import (
 	"context"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -136,7 +135,7 @@ func (d *OrganizationalUnitsDataSource) Read(ctx context.Context, req datasource
 		})
 	}
 
-	data.ID = types.StringValue(time.Now().UTC().String())
+	data.ID = types.StringValue(common.DataSourceID("axm_organizational_units", nil))
 
 	tflog.Debug(ctx, "Read organizational units", map[string]any{
 		"organizational_unit_count": len(data.OrganizationalUnits),

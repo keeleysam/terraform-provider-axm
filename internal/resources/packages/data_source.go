@@ -5,7 +5,6 @@ package packages
 
 import (
 	"context"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -165,7 +164,7 @@ func (d *PackagesDataSource) Read(ctx context.Context, req datasource.ReadReques
 		})
 	}
 
-	data.ID = types.StringValue(time.Now().UTC().String())
+	data.ID = types.StringValue(common.DataSourceID("axm_packages", nil))
 
 	tflog.Debug(ctx, "Read packages", map[string]any{
 		"package_count": len(data.Packages),

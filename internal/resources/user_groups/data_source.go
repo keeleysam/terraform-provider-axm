@@ -5,7 +5,6 @@ package user_groups
 
 import (
 	"context"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -158,7 +157,7 @@ func (d *UserGroupsDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		})
 	}
 
-	data.ID = types.StringValue(time.Now().UTC().String())
+	data.ID = types.StringValue(common.DataSourceID("axm_user_groups", nil))
 
 	tflog.Debug(ctx, "Read user groups", map[string]any{
 		"group_count": len(data.Groups),

@@ -82,6 +82,16 @@ func (s *Server) SetActivityOutcome(subStatus string) {
 	s.activityOutcome = subStatus
 }
 
+// AddCompletedActivity stores an activity that finished with the given subStatus (status COMPLETED when it starts with COMPLETED, FAILED otherwise) and returns its ID. Unlike activities the provider creates, it has no devices and is complete from the first GET.
+func (s *Server) AddCompletedActivity(subStatus string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := &activity{id: newUUID(), activityType: "ASSIGN_DEVICES", outcome: subStatus, created: now(), completed: now(), failures: map[string]string{}}
+	s.activities[a.id] = a
+	s.activityOrder = append(s.activityOrder, a.id)
+	return a.id
+}
+
 // Activities returns every activity created so far, in order.
 func (s *Server) Activities() []Activity {
 	s.mu.Lock()

@@ -5,7 +5,6 @@ package apps
 
 import (
 	"context"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -159,7 +158,7 @@ func (d *AppsDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 		})
 	}
 
-	data.ID = types.StringValue(time.Now().UTC().String())
+	data.ID = types.StringValue(common.DataSourceID("axm_apps", nil))
 
 	tflog.Debug(ctx, "Read apps", map[string]any{
 		"app_count": len(data.Apps),

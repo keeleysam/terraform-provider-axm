@@ -5,7 +5,6 @@ package blueprints
 
 import (
 	"context"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -146,7 +145,7 @@ func (d *BlueprintsDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		})
 	}
 
-	data.ID = types.StringValue(time.Now().UTC().String())
+	data.ID = types.StringValue(common.DataSourceID("axm_blueprints", nil))
 
 	tflog.Debug(ctx, "Read blueprints", map[string]any{
 		"blueprint_count": len(data.Blueprints),

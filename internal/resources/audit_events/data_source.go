@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -255,7 +254,7 @@ func (d *AuditEventsDataSource) Read(ctx context.Context, req datasource.ReadReq
 		data.Events = append(data.Events, flattenAuditEvent(event))
 	}
 
-	data.ID = types.StringValue(time.Now().UTC().String())
+	data.ID = types.StringValue(common.DataSourceID("axm_audit_events", queryParams))
 
 	tflog.Debug(ctx, "Read audit events", map[string]any{
 		"event_count": len(data.Events),

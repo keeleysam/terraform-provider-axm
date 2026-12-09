@@ -5,7 +5,6 @@ package configurations
 
 import (
 	"context"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -147,7 +146,7 @@ func (d *ConfigurationsDataSource) Read(ctx context.Context, req datasource.Read
 		})
 	}
 
-	data.ID = types.StringValue(time.Now().UTC().String())
+	data.ID = types.StringValue(common.DataSourceID("axm_configurations", nil))
 
 	tflog.Debug(ctx, "Read configurations", map[string]any{
 		"configuration_count": len(data.Configurations),

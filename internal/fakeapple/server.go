@@ -88,8 +88,11 @@ type Server struct {
 	configurationOrder    []string
 	configurationReformat bool
 
-	webhooks     map[string]*webhook
-	webhookOrder []string
+	webhooks          map[string]*webhook
+	webhookOrder      []string
+	webhookDeliveries map[string][]*webhookDelivery
+
+	commandExecutions map[string]*commandExecution
 }
 
 // route is one handler registration. Patterns use net/http.ServeMux syntax ("GET /v1/mdmServers/{id}"). Routes under /v1/ require a bearer token from the fake's token endpoint; public routes (the token endpoint, signed download URLs) do not.
@@ -103,16 +106,19 @@ type route struct {
 func New(t testing.TB) *Server {
 	t.Helper()
 	s := &Server{
-		t:               t,
-		tokens:          map[string]bool{},
-		mdmServers:      map[string]*mdmServer{},
-		orgDevices:      map[string]*orgDevice{},
-		mdmDevices:      map[string]*MdmDevice{},
-		activities:      map[string]*activity{},
-		blueprints:      map[string]*blueprint{},
-		configurations:  map[string]*configuration{},
-		webhooks:        map[string]*webhook{},
-		activityOutcome: "COMPLETED_WITH_SUCCESS",
+		t:              t,
+		tokens:         map[string]bool{},
+		mdmServers:     map[string]*mdmServer{},
+		orgDevices:     map[string]*orgDevice{},
+		mdmDevices:     map[string]*MdmDevice{},
+		activities:     map[string]*activity{},
+		blueprints:     map[string]*blueprint{},
+		configurations: map[string]*configuration{},
+		webhooks:       map[string]*webhook{},
+
+		webhookDeliveries: map[string][]*webhookDelivery{},
+		commandExecutions: map[string]*commandExecution{},
+		activityOutcome:   "COMPLETED_WITH_SUCCESS",
 	}
 
 	mux := http.NewServeMux()
@@ -145,6 +151,9 @@ func (s *Server) routeTable() []route {
 		s.blueprintRoutes(),
 		s.configurationRoutes(),
 		s.webhookRoutes(),
+		s.webhookDeliveryRoutes(),
+		s.mdmCommandRoutes(),
+		s.emptyCollectionRoutes(),
 	)
 }
 

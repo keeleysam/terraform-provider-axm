@@ -5,7 +5,6 @@ package webhooks
 
 import (
 	"context"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -149,7 +148,7 @@ func (d *WebhooksDataSource) Read(ctx context.Context, req datasource.ReadReques
 			UpdatedDateTime: types.StringValue(webhook.Attributes.UpdatedDateTime),
 		})
 	}
-	data.ID = types.StringValue(time.Now().UTC().String())
+	data.ID = types.StringValue(common.DataSourceID("axm_webhooks", nil))
 
 	tflog.Debug(ctx, "Read webhooks", map[string]any{"webhook_count": len(data.Webhooks)})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)

@@ -3,20 +3,26 @@
 page_title: "axm_mdm_servers Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches the list of MDM servers.
+  Fetches every MDM server (device management service) in the organization, including Apple's own: APPLE_MDM (Apple Business's built-in device management) and APPLE_CONFIGURATOR (devices added with Apple Configurator). Use axm_mdm_server for one server by ID and axm_mdm_server_devices for the devices assigned to one.
 ---
 
 # axm_mdm_servers (Data Source)
 
-Fetches the list of MDM servers.
+Fetches every MDM server (device management service) in the organization, including Apple's own: `APPLE_MDM` (Apple Business's built-in device management) and `APPLE_CONFIGURATOR` (devices added with Apple Configurator). Use `axm_mdm_server` for one server by ID and `axm_mdm_server_devices` for the devices assigned to one.
 
 ## Example Usage
 
 ```terraform
 data "axm_mdm_servers" "all" {}
 
-output "all_mdm_servers" {
-  value = data.axm_mdm_servers.all
+# Server names mapped to IDs, for example to look up the server a device should be assigned to.
+output "mdm_server_ids_by_name" {
+  value = { for server in data.axm_mdm_servers.all.servers : server.server_name => server.id }
+}
+
+# Servers you added that have never connected to Apple. Apple's own APPLE_MDM and APPLE_CONFIGURATOR servers are left out because they show no connection either.
+output "servers_that_never_connected" {
+  value = [for server in data.axm_mdm_servers.all.servers : server.server_name if server.server_type == "MDM" && server.last_connected_date_time == null]
 }
 ```
 
@@ -29,8 +35,8 @@ output "all_mdm_servers" {
 
 ### Read-Only
 
-- `id` (String) Identifier for this data source.
-- `servers` (Attributes List) List of MDM servers. (see [below for nested schema](#nestedatt--servers))
+- `id` (String) Always `mdm_servers`.
+- `servers` (Attributes List) The MDM servers, in the order Apple returns them. (see [below for nested schema](#nestedatt--servers))
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
@@ -45,9 +51,14 @@ Optional:
 
 Read-Only:
 
-- `created_date_time` (String) The date and time of the creation of the resource.
-- `id` (String) The opaque resource ID that uniquely identifies the resource.
+- `created_date_time` (String) When the server was created. Apple returns MDM server timestamps about 8 hours off: Pacific time labeled `Z` (UTC).
+- `default_product_families` (Set of String) Device types for which this is the default MDM server, so that new devices of those types are assigned to it: any of `APPLE_TV`, `IPAD`, `IPHONE`, `IPOD`, `MAC`, `VISION`, `WATCH`. Apple spells these differently from `product_family` on `axm_org_devices` and `axm_mdm_devices`. Empty when it is the default for none.
+- `enable_mdm_disown_flag` (Boolean) Whether the MDM server may disown its devices, which most likely removes them from the organization permanently (the same outcome as the `axm_org_device_release` action). Apple's default is `true`.
+- `id` (String) The MDM server's ID, assigned by Apple: 32 upper-case hexadecimal characters.
+- `last_connected_date_time` (String) When the MDM server last connected to Apple. Null if it never has; in testing it was null for the `APPLE_MDM` and `APPLE_CONFIGURATOR` servers, so filter on `server_type = "MDM"` when looking for servers that stopped connecting. Whether this has the same 8-hour offset as `created_date_time` has not been checked.
+- `last_connected_ip` (String) The IP address the MDM server last connected to Apple from. Null if it never has.
 - `server_name` (String) The MDM server's name.
-- `server_type` (String) The type of MDM server: MDM, APPLE_CONFIGURATOR, APPLE_MDM. Read only.
-- `type` (String) The type of the resource (mdmServers).
-- `updated_date_time` (String) The date and time of the most-recent update for the resource.
+- `server_type` (String) The server type: `MDM` for a server you add (every server `axm_mdm_server` creates), `APPLE_MDM` for Apple Business's built-in device management, or `APPLE_CONFIGURATOR` for the Apple Configurator service.
+- `status` (String) The server's status: `ACTIVE`, `INACTIVE` or `DELETED`.
+- `type` (String) The resource type. Always `mdmServers`.
+- `updated_date_time` (String) When the server was last updated. Apple returns MDM server timestamps about 8 hours off: Pacific time labeled `Z` (UTC).

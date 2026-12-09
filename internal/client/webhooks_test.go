@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -218,5 +219,41 @@ func TestWebhookUpdateRequestOmitsNilAttributes(t *testing.T) {
 	}
 	if strings.Contains(string(data), `"name"`) || strings.Contains(string(data), `"secret"`) {
 		t.Fatalf("nil attributes should be omitted: %s", data)
+	}
+}
+
+func TestGetWebhookDeliveries_IncludedEvents(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Query().Get("include"); got != "event" {
+			t.Errorf("expected include=event, got %q", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+  "data": [
+    {"type": "webhookDeliveries", "id": "d1", "attributes": {"deliveryState": "SUCCEEDED"}, "relationships": {"event": {"data": {"type": "webhookEvents", "id": "e1"}}}},
+    {"type": "webhookDeliveries", "id": "d2", "attributes": {"deliveryState": "FAILED"}, "relationships": {"event": {"data": {"type": "webhookEvents", "id": "missing"}}}}
+  ],
+  "included": [
+    {"type": "webhookEvents", "id": "e1", "attributes": {"eventType": "ORG_DEVICE_ATTRIBUTE_CHANGED", "payload": "{}", "isPingEvent": true, "createdDateTime": "2026-10-02T08:15:00Z"}}
+  ],
+  "meta": {"paging": {"limit": 100}}
+}`))
+	}))
+	defer server.Close()
+
+	deliveries, err := newTestClient(t, server).GetWebhookDeliveries(context.Background(), "webhook-123", url.Values{"include": {"event"}})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(deliveries) != 2 {
+		t.Fatalf("expected two deliveries, got %#v", deliveries)
+	}
+	event := deliveries[0].Event
+	if event == nil || event.ID != "e1" || event.Attributes.EventType != "ORG_DEVICE_ATTRIBUTE_CHANGED" || event.Attributes.Payload != "{}" ||
+		!event.Attributes.IsPingEvent || event.Attributes.CreatedDateTime != "2026-10-02T08:15:00Z" {
+		t.Errorf("unexpected event on first delivery: %#v", event)
+	}
+	if deliveries[1].Event != nil {
+		t.Errorf("a delivery whose event is not included keeps a nil Event, got %#v", deliveries[1].Event)
 	}
 }
