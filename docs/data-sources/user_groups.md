@@ -3,20 +3,20 @@
 page_title: "axm_user_groups Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches the list of user groups from Apple Business Manager.
+  Lists the user groups in Apple Business. The list has no member IDs; read one group with axm_user_group for those. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_user_groups (Data Source)
 
-Fetches the list of user groups from Apple Business Manager.
+Lists the user groups in Apple Business. The list has no member IDs; read one group with `axm_user_group` for those. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
-data "axm_user_groups" "example" {}
+data "axm_user_groups" "all" {}
 
-output "example_user_groups" {
-  value = data.axm_user_groups.example
+output "user_group_ids_by_name" {
+  value = { for group in data.axm_user_groups.all.groups : group.name => group.id }
 }
 ```
 
@@ -29,15 +29,15 @@ output "example_user_groups" {
 
 ### Read-Only
 
-- `groups` (Attributes List) List of user groups. (see [below for nested schema](#nestedatt--groups))
-- `id` (String) Identifier for this data source.
+- `groups` (Attributes List) The user groups, in the order Apple returns them. (see [below for nested schema](#nestedatt--groups))
+- `id` (String) A fixed value for this data source, the same on every read.
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.
 
 
 <a id="nestedatt--groups"></a>
@@ -46,11 +46,11 @@ Optional:
 Read-Only:
 
 - `created_date_time` (String) The date and time the user group was created.
-- `group_type` (String) The type of group.
-- `id` (String) The user group ID.
+- `group_type` (String) The group type: `STANDARD` (members added by hand) or `SMART` (members chosen by rules).
+- `id` (String) The user group's ID, assigned by Apple.
 - `name` (String) The name of the user group.
-- `ou_id` (String) The identifier of the organizational unit the group belongs to.
-- `status` (String) The status of the group.
+- `ou_id` (String) The ID of the organizational unit the group belongs to (an `axm_organizational_unit` ID).
+- `status` (String) The group's status. Apple documents one value, `ACTIVE`.
 - `total_member_count` (Number) The total number of members in the group.
-- `type` (String) The resource type.
+- `type` (String) The resource type. Always `userGroups`.
 - `updated_date_time` (String) The date and time the user group was last modified.

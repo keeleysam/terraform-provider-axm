@@ -52,13 +52,13 @@ func (d *WebhooksDataSource) Metadata(ctx context.Context, req datasource.Metada
 
 func (d *WebhooksDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches Apple Business Manager webhooks. Apple does not return webhook secrets.",
+		Description: "Lists the webhooks in Apple Business. Apple never returns webhook secrets. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
-				Description: "Identifier for this data source.",
+				Description: "A fixed value for this data source, the same on every read.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"webhooks": schema.ListNestedAttribute{
 				Computed:    true,
 				Description: "The webhooks in the organization.",
@@ -66,7 +66,7 @@ func (d *WebhooksDataSource) Schema(ctx context.Context, req datasource.SchemaRe
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
 							Computed:    true,
-							Description: "The webhook ID.",
+							Description: "The webhook's ID, assigned by Apple.",
 						},
 						"name": schema.StringAttribute{
 							Computed:    true,
@@ -79,7 +79,7 @@ func (d *WebhooksDataSource) Schema(ctx context.Context, req datasource.SchemaRe
 						"event_types": schema.ListAttribute{
 							ElementType: types.StringType,
 							Computed:    true,
-							Description: "The event types to which the webhook subscribes.",
+							Description: "The event types the webhook subscribes to: any of `ORG_DEVICE_ATTRIBUTE_CHANGED`, `ORG_DEVICE_ATTRIBUTE_MIGRATION_DETAILS_CHANGED`, `ORG_DEVICE_RELATIONSHIP_ASSIGNED_SERVER_CHANGED` and `ORG_DEVICE_RELATIONSHIP_WARRANTY_CHANGED`. The order is not significant.",
 						},
 						"url": schema.StringAttribute{
 							Computed:    true,

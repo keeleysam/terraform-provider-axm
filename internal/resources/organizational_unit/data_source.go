@@ -43,16 +43,16 @@ func (d *OrganizationalUnitDataSource) Metadata(ctx context.Context, req datasou
 
 func (d *OrganizationalUnitDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches information about a specific organizational unit from Apple Business Manager.",
+		Description: "Fetches one organizational unit by ID, with the IDs of its users. Organizational units are what Apple Business calls locations. The API can only read them: they are created, renamed and deleted in Apple Business, and renames are not recorded in the audit log. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
-				Description: "The organizational unit ID.",
+				Description: "The organizational unit's ID in the Apple Business API, a UUID. This is not the number in the unit's Apple Business web address (`.../organizationalunits/<number>`), which is the Apps and Books location ID: Apple answers 404 for that number, and no API maps one to the other, so match a unit by name once (see `axm_organizational_units`) and keep its ID in your configuration.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The resource type.",
+				Description: "The resource type. Always `organizationalUnits`.",
 			},
 			"name": schema.StringAttribute{
 				Computed:    true,
@@ -60,20 +60,20 @@ func (d *OrganizationalUnitDataSource) Schema(ctx context.Context, req datasourc
 			},
 			"description": schema.StringAttribute{
 				Computed:    true,
-				Description: "A description of the organizational unit.",
+				Description: "The organizational unit's description, if it has one.",
 			},
 			"created_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The date and time the organizational unit was created.",
+				Description: "When the organizational unit was created. Unlike MDM server timestamps, this was checked to be true UTC.",
 			},
 			"updated_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The date and time the organizational unit was last modified.",
+				Description: "When the organizational unit was last changed, for example renamed. Expected to be true UTC like `created_date_time`, but only `created_date_time` was checked.",
 			},
 			"user_ids": schema.ListAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "User IDs associated with the organizational unit.",
+				Description: "The IDs of the organizational unit's users (`axm_user` IDs). The order is not significant.",
 			},
 		},
 	}

@@ -1,5 +1,5 @@
-data "axm_user_groups" "example" {}
+data "axm_user_groups" "all" {}
 
-output "example_user_groups" {
-  value = data.axm_user_groups.example
+output "user_group_ids_by_name" {
+  value = { for group in data.axm_user_groups.all.groups : group.name => group.id }
 }

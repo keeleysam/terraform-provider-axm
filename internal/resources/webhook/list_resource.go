@@ -52,19 +52,19 @@ func (r *WebhookListResource) Configure(ctx context.Context, req resource.Config
 
 func (r *WebhookListResource) ListResourceConfigSchema(ctx context.Context, req list.ListResourceSchemaRequest, resp *list.ListResourceSchemaResponse) {
 	resp.Schema = listschema.Schema{
-		Description: "Searches Apple Business Manager webhooks.",
+		Description: "Finds webhooks in Apple Business, to import them as `axm_webhook` resources with `terraform query` (Terraform 1.14 or later). Each result is shown under the webhook's name and identified by its ID. The filters are applied by the provider after Apple returns every webhook. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]listschema.Attribute{
 			"name": listschema.StringAttribute{
 				Optional:    true,
-				Description: "Filters results by a case-insensitive exact webhook name.",
+				Description: "Only webhooks with this name (case-insensitive).",
 			},
 			"enabled": listschema.BoolAttribute{
 				Optional:    true,
-				Description: "Filters results by whether the webhook is enabled.",
+				Description: "Only webhooks that are enabled (`true`) or disabled (`false`).",
 			},
 			"event_type": listschema.StringAttribute{
 				Optional:    true,
-				Description: "Filters results to webhooks subscribed to this event type.",
+				Description: "Only webhooks subscribed to this event type, matched exactly (case-sensitive): `ORG_DEVICE_ATTRIBUTE_CHANGED`, `ORG_DEVICE_ATTRIBUTE_MIGRATION_DETAILS_CHANGED`, `ORG_DEVICE_RELATIONSHIP_ASSIGNED_SERVER_CHANGED` or `ORG_DEVICE_RELATIONSHIP_WARRANTY_CHANGED`.",
 			},
 		},
 	}

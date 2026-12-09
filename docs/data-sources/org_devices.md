@@ -3,12 +3,12 @@
 page_title: "axm_org_devices Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches the list of devices from Apple Business or School Manager, optionally narrowed with filters. Filters combine with AND.
+  Lists the devices in the organization, whichever MDM server they are assigned to, optionally narrowed with filters. Each filter takes a set of values and a device matching any of them matches the filter; filters combine with AND. Filter values must match exactly; Apple supports no wildcards. Works with either provider scope, business.api or school.api.
 ---
 
 # axm_org_devices (Data Source)
 
-Fetches the list of devices from Apple Business or School Manager, optionally narrowed with filters. Filters combine with AND.
+Lists the devices in the organization, whichever MDM server they are assigned to, optionally narrowed with filters. Each filter takes a set of values and a device matching any of them matches the filter; filters combine with AND. Filter values must match exactly; Apple supports no wildcards. Works with either provider scope, `business.api` or `school.api`.
 
 ## Example Usage
 
@@ -16,17 +16,17 @@ Fetches the list of devices from Apple Business or School Manager, optionally na
 # Every device in the organization.
 data "axm_org_devices" "all" {}
 
-output "all" {
-  value = data.axm_org_devices.all
+output "all_serial_numbers" {
+  value = data.axm_org_devices.all.devices[*].serial_number
 }
 
-# Filters combine with AND. This returns the unassigned iPads added since the start of 2025.
+# Filters combine with AND. This returns the unassigned iPads added since the start of 2026.
 data "axm_org_devices" "new_unassigned_ipads" {
   product_family = ["iPad"]
   status         = ["UNASSIGNED"]
 
   added_to_org_date_time = {
-    gte = "2025-01-01T00:00:00Z"
+    gte = "2026-01-01T00:00:00Z"
   }
 }
 
@@ -35,13 +35,13 @@ data "axm_org_devices" "phones_and_tablets" {
   product_family = ["iPhone", "iPad"]
 }
 
-# Devices from reseller orders placed in a window.
+# Devices from reseller orders placed in the first quarter of 2026.
 data "axm_org_devices" "reseller_q1" {
   purchase_source_type = ["RESELLER"]
 
   order_date_time = {
-    gte = "2025-01-01T00:00:00Z"
-    lt  = "2025-04-01T00:00:00Z"
+    gte = "2026-01-01T00:00:00Z"
+    lt  = "2026-04-01T00:00:00Z"
   }
 }
 ```
@@ -53,16 +53,16 @@ data "axm_org_devices" "reseller_q1" {
 
 - `added_to_org_date_time` (Attributes) Only return devices added to the organization within this range. At least one bound is required. Bounds are RFC 3339 timestamps such as 2025-01-01T00:00:00Z. (see [below for nested schema](#nestedatt--added_to_org_date_time))
 - `order_date_time` (Attributes) Only return devices ordered within this range. At least one bound is required. Bounds are RFC 3339 timestamps such as 2025-01-01T00:00:00Z. (see [below for nested schema](#nestedatt--order_date_time))
-- `order_number` (Set of String) Only return devices from these order numbers.
+- `order_number` (Set of String) Only return devices from these order numbers. Matching is exact.
 - `product_family` (Set of String) Only return devices of these product families: Mac, iPhone, iPad, iPod, AppleTV, Watch or Vision.
 - `purchase_source_type` (Set of String) Only return devices bought from these kinds of purchase source: APPLE, RESELLER or MANUALLY_ADDED.
-- `serial_number` (Set of String) Only return devices with these serial numbers.
+- `serial_number` (Set of String) Only return devices with these serial numbers. Matching is exact.
 - `status` (Set of String) Only return devices with these assignment statuses: ASSIGNED or UNASSIGNED.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
-- `devices` (Attributes List) List of org devices. (see [below for nested schema](#nestedatt--devices))
+- `devices` (Attributes List) The devices that match every filter, in the order Apple returns them. (see [below for nested schema](#nestedatt--devices))
 - `id` (String) Identifier of the data source: a hash of the filter values, so it is the same for the same filters.
 
 <a id="nestedatt--added_to_org_date_time"></a>
@@ -92,40 +92,37 @@ Optional:
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.
 
 
 <a id="nestedatt--devices"></a>
 ### Nested Schema for `devices`
-
-Required:
-
-- `id` (String) The opaque resource ID that uniquely identifies the resource.
 
 Read-Only:
 
 - `added_to_org_date_time` (String) The date and time of adding the device to an organization.
 - `bluetooth_mac_address` (String) The device's Bluetooth MAC address.
 - `color` (String) The color of the device.
-- `device_capacity` (String) The capacity of the device.
-- `device_model` (String) The model name.
-- `eid` (String) The device's EID (if available).
+- `device_capacity` (String) The storage capacity of the device, such as 64GB.
+- `device_model` (String) The model name, such as iPhone 8.
+- `eid` (String) The device's EID. An empty string, not null, when the device has none.
 - `ethernet_mac_address` (List of String) The device's built-in Ethernet MAC addresses.
+- `id` (String) The device's serial number, which is Apple's ID for an organization device.
 - `imei` (List of String) The device's IMEI (if available).
 - `is_mdm_migration_capable` (Boolean) Whether the device is eligible for device management service migration.
-- `mdm_migration_deadline_date_time` (String) The deadline, in ISO 8601 format, by which the device needs to complete its device management service migration, if a migration has been requested.
-- `mdm_migration_status` (String) The device's current device management service migration state, if a migration has been requested.
+- `mdm_migration_deadline_date_time` (String) The deadline, an ISO 8601 timestamp, by which the device has to complete its device management service migration. Null if no migration has been requested.
+- `mdm_migration_status` (String) The device's device management service migration state: `REQUESTED`, `STARTED`, `SUCCESS` or `FAILED`. Null if no migration has been requested.
 - `meid` (List of String) The device's MEID (if available).
 - `order_date_time` (String) The date and time of placing the device's order.
 - `order_number` (String) The order number of the device.
 - `part_number` (String) The part number of the device.
-- `product_family` (String) The device's Apple product family: iPhone, iPad,Mac, AppleTV, Watch, or Vision.
-- `product_type` (String) The device's product type: (examples: iPhone14,3, iPad13,4, MacBookPro14,2).
-- `purchase_source_id` (String) The unique ID of the purchase source type: Apple Customer Number or Reseller Number.
-- `purchase_source_type` (String) The type of the purchase source.
-- `released_from_org_date_time` (String) The date and time the device was released from an organization. This will be null if the device hasn't been released. Currently only querying by a single device is supported. Batch device queries aren't currently supported for this property.
+- `product_family` (String) The device's product family: `Mac`, `iPhone`, `iPad`, `iPod`, `AppleTV`, `Watch` or `Vision`. `axm_mdm_devices` and `axm_mdm_server` spell product families differently (`PRODUCT_FAMILY_IPHONE`, `IPHONE`).
+- `product_type` (String) The device's product type, such as iPhone14,3, iPad13,4 or MacBookPro14,2.
+- `purchase_source_id` (String) The ID of the purchase source: the Apple Customer Number or the Reseller Number. An empty string, not null, when there is none, as for manually added devices.
+- `purchase_source_type` (String) The type of purchase source: `APPLE`, `RESELLER` or `MANUALLY_ADDED`.
+- `released_from_org_date_time` (String) When the device was released from the organization. Apple fills this in only when one device is read, so expect null here and read `axm_org_device` for a device's release date.
 - `serial_number` (String) The device's serial number.
-- `status` (String) The device's status: ASSIGNED or UNASSIGNED. If ASSIGNED, use a separate API to get the information of the assigned server.
-- `type` (String) The type of the device.
+- `status` (String) The device's assignment status: `ASSIGNED` or `UNASSIGNED`. `axm_org_device_assigned_server` reads the server an assigned device belongs to.
+- `type` (String) The resource type. Always `orgDevices`. The kind of device is in `product_family` and `device_model`.
 - `updated_date_time` (String) The date and time of the most-recent update for the device.
 - `wifi_mac_address` (String) The device's Wi-Fi MAC address.

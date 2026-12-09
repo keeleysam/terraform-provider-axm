@@ -7,6 +7,8 @@ import (
 	"context"
 	"time"
 
+	dstimeouts "github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
+	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 )
 
@@ -41,4 +43,11 @@ func ResolveReadTimeout(ctx context.Context, tr TimeoutReader, defaultTimeout ti
 
 	readCtx, cancel := context.WithTimeout(ctx, readTimeout)
 	return readCtx, cancel, diags
+}
+
+// DataSourceTimeouts is the timeouts attribute every data source uses, with a read description that states the default.
+func DataSourceTimeouts(ctx context.Context) dsschema.Attribute {
+	return dstimeouts.AttributesWithOpts(ctx, dstimeouts.Opts{
+		ReadDescription: "How long to wait for the read, including every request it makes to Apple, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+	})
 }

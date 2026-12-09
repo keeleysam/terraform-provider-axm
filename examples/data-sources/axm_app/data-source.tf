@@ -1,7 +1,12 @@
-data "axm_app" "example" {
-  id = "361309726"
+# Xcode, by its App Store ID.
+data "axm_app" "xcode" {
+  id = "497799835"
 }
 
-output "example_app" {
-  value = data.axm_app.example
+output "xcode" {
+  value = {
+    name         = data.axm_app.xcode.name
+    bundle_id    = data.axm_app.xcode.bundle_id
+    supported_os = data.axm_app.xcode.supported_os
+  }
 }

@@ -79,32 +79,32 @@ func (d *OrgDevicesDataSource) Metadata(ctx context.Context, req datasource.Meta
 
 func (d *OrgDevicesDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches the list of devices from Apple Business or School Manager, optionally narrowed with filters. Filters combine with AND.",
+		Description: "Lists the devices in the organization, whichever MDM server they are assigned to, optionally narrowed with filters. Each filter takes a set of values and a device matching any of them matches the filter; filters combine with AND. Filter values must match exactly; Apple supports no wildcards. Works with either provider scope, `business.api` or `school.api`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Identifier of the data source: a hash of the filter values, so it is the same for the same filters.",
 				Computed:    true,
 			},
-			"timeouts":               timeouts.Attributes(ctx),
-			"serial_number":          common.ValueFilterAttribute("Only return devices with these serial numbers.", nil),
+			"timeouts":               common.DataSourceTimeouts(ctx),
+			"serial_number":          common.ValueFilterAttribute("Only return devices with these serial numbers. Matching is exact.", nil),
 			"product_family":         common.ValueFilterAttribute("Only return devices of these product families: Mac, iPhone, iPad, iPod, AppleTV, Watch or Vision.", productFamilies),
 			"purchase_source_type":   common.ValueFilterAttribute("Only return devices bought from these kinds of purchase source: APPLE, RESELLER or MANUALLY_ADDED.", purchaseSourceTypes),
-			"order_number":           common.ValueFilterAttribute("Only return devices from these order numbers.", nil),
+			"order_number":           common.ValueFilterAttribute("Only return devices from these order numbers. Matching is exact.", nil),
 			"status":                 common.ValueFilterAttribute("Only return devices with these assignment statuses: ASSIGNED or UNASSIGNED.", deviceStatuses),
 			"added_to_org_date_time": common.DateRangeAttribute("Only return devices added to the organization within this range."),
 			"order_date_time":        common.DateRangeAttribute("Only return devices ordered within this range."),
 			"devices": schema.ListNestedAttribute{
-				Description: "List of org devices.",
+				Description: "The devices that match every filter, in the order Apple returns them.",
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
-							Required:    true,
-							Description: "The opaque resource ID that uniquely identifies the resource.",
+							Computed:    true,
+							Description: "The device's serial number, which is Apple's ID for an organization device.",
 						},
 						"type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The type of the device.",
+							Description: "The resource type. Always `orgDevices`. The kind of device is in `product_family` and `device_model`.",
 						},
 						"serial_number": schema.StringAttribute{
 							Computed:    true,
@@ -116,7 +116,7 @@ func (d *OrgDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 						},
 						"released_from_org_date_time": schema.StringAttribute{
 							Computed:    true,
-							Description: "The date and time the device was released from an organization. This will be null if the device hasn't been released. Currently only querying by a single device is supported. Batch device queries aren't currently supported for this property.",
+							Description: "When the device was released from the organization. Apple fills this in only when one device is read, so expect null here and read `axm_org_device` for a device's release date.",
 						},
 						"updated_date_time": schema.StringAttribute{
 							Computed:    true,
@@ -124,19 +124,19 @@ func (d *OrgDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 						},
 						"device_model": schema.StringAttribute{
 							Computed:    true,
-							Description: "The model name.",
+							Description: "The model name, such as iPhone 8.",
 						},
 						"product_family": schema.StringAttribute{
 							Computed:    true,
-							Description: "The device's Apple product family: iPhone, iPad,Mac, AppleTV, Watch, or Vision.",
+							Description: "The device's product family: `Mac`, `iPhone`, `iPad`, `iPod`, `AppleTV`, `Watch` or `Vision`. `axm_mdm_devices` and `axm_mdm_server` spell product families differently (`PRODUCT_FAMILY_IPHONE`, `IPHONE`).",
 						},
 						"product_type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The device's product type: (examples: iPhone14,3, iPad13,4, MacBookPro14,2).",
+							Description: "The device's product type, such as iPhone14,3, iPad13,4 or MacBookPro14,2.",
 						},
 						"device_capacity": schema.StringAttribute{
 							Computed:    true,
-							Description: "The capacity of the device.",
+							Description: "The storage capacity of the device, such as 64GB.",
 						},
 						"part_number": schema.StringAttribute{
 							Computed:    true,
@@ -152,7 +152,7 @@ func (d *OrgDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 						},
 						"status": schema.StringAttribute{
 							Computed:    true,
-							Description: "The device's status: ASSIGNED or UNASSIGNED. If ASSIGNED, use a separate API to get the information of the assigned server.",
+							Description: "The device's assignment status: `ASSIGNED` or `UNASSIGNED`. `axm_org_device_assigned_server` reads the server an assigned device belongs to.",
 						},
 						"order_date_time": schema.StringAttribute{
 							Computed:    true,
@@ -170,15 +170,15 @@ func (d *OrgDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 						},
 						"eid": schema.StringAttribute{
 							Computed:    true,
-							Description: "The device's EID (if available).",
+							Description: "The device's EID. An empty string, not null, when the device has none.",
 						},
 						"purchase_source_id": schema.StringAttribute{
 							Computed:    true,
-							Description: "The unique ID of the purchase source type: Apple Customer Number or Reseller Number.",
+							Description: "The ID of the purchase source: the Apple Customer Number or the Reseller Number. An empty string, not null, when there is none, as for manually added devices.",
 						},
 						"purchase_source_type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The type of the purchase source.",
+							Description: "The type of purchase source: `APPLE`, `RESELLER` or `MANUALLY_ADDED`.",
 						},
 						"wifi_mac_address": schema.StringAttribute{
 							Description: "The device's Wi-Fi MAC address.",
@@ -199,11 +199,11 @@ func (d *OrgDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 						},
 						"mdm_migration_status": schema.StringAttribute{
 							Computed:    true,
-							Description: "The device's current device management service migration state, if a migration has been requested.",
+							Description: "The device's device management service migration state: `REQUESTED`, `STARTED`, `SUCCESS` or `FAILED`. Null if no migration has been requested.",
 						},
 						"mdm_migration_deadline_date_time": schema.StringAttribute{
 							Computed:    true,
-							Description: "The deadline, in ISO 8601 format, by which the device needs to complete its device management service migration, if a migration has been requested.",
+							Description: "The deadline, an ISO 8601 timestamp, by which the device has to complete its device management service migration. Null if no migration has been requested.",
 						},
 					},
 				},

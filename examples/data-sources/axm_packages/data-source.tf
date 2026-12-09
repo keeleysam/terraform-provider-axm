@@ -1,5 +1,5 @@
-data "axm_packages" "example" {}
+data "axm_packages" "all" {}
 
-output "example_packages" {
-  value = data.axm_packages.example
+output "package_ids_by_name" {
+  value = { for package in data.axm_packages.all.packages : package.name => package.id }
 }

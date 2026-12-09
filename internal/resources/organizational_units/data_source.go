@@ -47,25 +47,25 @@ func (d *OrganizationalUnitsDataSource) Metadata(ctx context.Context, req dataso
 
 func (d *OrganizationalUnitsDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches the list of organizational units from Apple Business Manager.",
+		Description: "Lists the organizational units, which Apple Business calls locations. The API can only read them: they are created, renamed and deleted in Apple Business. The list has no user IDs; read one unit with `axm_organizational_unit` for those. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Identifier for this data source.",
+				Description: "A fixed value for this data source, the same on every read.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"organizational_units": schema.ListNestedAttribute{
-				Description: "List of organizational units.",
+				Description: "The organizational units, in the order Apple returns them.",
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
 							Computed:    true,
-							Description: "The organizational unit ID.",
+							Description: "The organizational unit's ID in the Apple Business API, a UUID. This is not the number in the unit's Apple Business web address (`.../organizationalunits/<number>`), which is the Apps and Books location ID: Apple answers 404 for that number, and no API maps one to the other, so match a unit by name once (see `axm_organizational_units`) and keep its ID in your configuration.",
 						},
 						"type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The resource type.",
+							Description: "The resource type. Always `organizationalUnits`.",
 						},
 						"name": schema.StringAttribute{
 							Computed:    true,
@@ -73,15 +73,15 @@ func (d *OrganizationalUnitsDataSource) Schema(ctx context.Context, req datasour
 						},
 						"description": schema.StringAttribute{
 							Computed:    true,
-							Description: "A description of the organizational unit.",
+							Description: "The organizational unit's description, if it has one.",
 						},
 						"created_date_time": schema.StringAttribute{
 							Computed:    true,
-							Description: "The date and time the organizational unit was created.",
+							Description: "When the organizational unit was created. Unlike MDM server timestamps, this was checked to be true UTC.",
 						},
 						"updated_date_time": schema.StringAttribute{
 							Computed:    true,
-							Description: "The date and time the organizational unit was last modified.",
+							Description: "When the organizational unit was last changed, for example renamed. Expected to be true UTC like `created_date_time`, but only `created_date_time` was checked.",
 						},
 					},
 				},

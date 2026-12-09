@@ -60,7 +60,7 @@ func (d *MdmDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 			Description: "Identifier of the data source: a hash of the filter values, so it is the same for the same filters.",
 			Computed:    true,
 		},
-		"timeouts": timeouts.Attributes(ctx),
+		"timeouts": common.DataSourceTimeouts(ctx),
 		"devices": schema.ListNestedAttribute{
 			Description: "The devices that match every filter, in the order Apple returns them.",
 			Computed:    true,

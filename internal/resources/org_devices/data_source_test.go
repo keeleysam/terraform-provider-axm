@@ -81,8 +81,8 @@ func TestOrgDevicesDataSourceSchema(t *testing.T) {
 	if !ok {
 		t.Fatal("expected nested 'id' to be a StringAttribute")
 	}
-	if !idAttr.IsRequired() {
-		t.Error("expected nested 'id' to be Required")
+	if !idAttr.IsComputed() || idAttr.IsRequired() {
+		t.Error("expected nested 'id' to be Computed, not Required: the data source fills it in")
 	}
 
 	listStringAttrs := []string{"imei", "meid", "ethernet_mac_address"}

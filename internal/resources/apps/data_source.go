@@ -54,25 +54,25 @@ func (d *AppsDataSource) Metadata(ctx context.Context, req datasource.MetadataRe
 
 func (d *AppsDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches the list of apps from Apple Business Manager.",
+		Description: "Lists the apps the organization has acquired. This is not a license inventory: Apple returns no license counts and no locations, and in testing an app acquired for one location had still not appeared here after 30 minutes. For licenses per location, use the Apps and Books API with that location's content token. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Identifier for this data source.",
+				Description: "A fixed value for this data source, the same on every read.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"apps": schema.ListNestedAttribute{
-				Description: "List of apps.",
+				Description: "The apps, in the order Apple returns them.",
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
 							Computed:    true,
-							Description: "The app ID.",
+							Description: "The app's App Store ID, for example 497799835 for Xcode.",
 						},
 						"type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The resource type.",
+							Description: "The resource type. Always `apps`.",
 						},
 						"name": schema.StringAttribute{
 							Computed:    true,
@@ -88,16 +88,16 @@ func (d *AppsDataSource) Schema(ctx context.Context, req datasource.SchemaReques
 						},
 						"version": schema.StringAttribute{
 							Computed:    true,
-							Description: "The app version.",
+							Description: "The app's current version.",
 						},
 						"supported_os": schema.ListAttribute{
 							ElementType: types.StringType,
 							Computed:    true,
-							Description: "Supported operating systems.",
+							Description: "The operating systems the app supports: any of `SUPPORTED_OS_IOS`, `SUPPORTED_OS_IPADOS`, `SUPPORTED_OS_MACOS`, `SUPPORTED_OS_TVOS`, `SUPPORTED_OS_WATCHOS`, `SUPPORTED_OS_VISIONOS` and `SUPPORTED_OS_UNSPECIFIED`.",
 						},
 						"is_custom_app": schema.BoolAttribute{
 							Computed:    true,
-							Description: "Indicates whether this is a custom B2B app.",
+							Description: "Whether this is a custom (B2B) app made for the organization.",
 						},
 						"app_store_url": schema.StringAttribute{
 							Computed:    true,

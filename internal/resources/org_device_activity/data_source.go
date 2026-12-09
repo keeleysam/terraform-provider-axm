@@ -52,7 +52,7 @@ func (d *OrgDeviceActivityDataSource) Schema(ctx context.Context, req datasource
 				Description: "The activity's ID, assigned by Apple when the activity is created.",
 				Required:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"status": schema.StringAttribute{
 				Description: "The top-level status of the activity: `COMPLETED`, `IN_PROGRESS`, `STOPPED` or `FAILED`.",
 				Computed:    true,

@@ -50,15 +50,15 @@ func (r *ConfigurationListResource) Configure(ctx context.Context, req resource.
 
 func (r *ConfigurationListResource) ListResourceConfigSchema(ctx context.Context, req list.ListResourceSchemaRequest, resp *list.ListResourceSchemaResponse) {
 	resp.Schema = listschema.Schema{
-		Description: "Searches for Apple Business Manager Configurations.",
+		Description: "Finds Configurations in Apple Business, to import them as `axm_configuration` resources with `terraform query` (Terraform 1.14 or later). Each result is shown under the Configuration's name and identified by its ID. The filters are applied by the provider after Apple returns every Configuration. Results include every Configuration type, but only `CUSTOM_SETTING` Configurations can be imported. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]listschema.Attribute{
 			"name": listschema.StringAttribute{
 				Optional:    true,
-				Description: "Filters results by a case-insensitive exact Configuration name.",
+				Description: "Only Configurations with this name (case-insensitive).",
 			},
 			"name_contains": listschema.StringAttribute{
 				Optional:    true,
-				Description: "Filters results by a case-insensitive substring match on the Configuration name.",
+				Description: "Only Configurations whose name contains this text (case-insensitive).",
 			},
 		},
 	}

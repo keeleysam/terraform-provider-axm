@@ -3,12 +3,12 @@
 page_title: "axm_org_device_assigned_server Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Retrieves the MDM server assigned to a specific device. When the device is not assigned to a server (Apple answers 404), the server attributes are null instead of the read failing.
+  Retrieves the MDM server assigned to a specific device. When the device is not assigned to a server (Apple answers 404), the server attributes are null instead of the read failing. A serial number Apple does not know is expected to return 404 as well (Apple documents 404 Not Found for this request; not verified), so null server attributes do not prove that the device exists; use the axm_org_device data source to check that. Works with either provider scope, business.api or school.api.
 ---
 
 # axm_org_device_assigned_server (Data Source)
 
-Retrieves the MDM server assigned to a specific device. When the device is not assigned to a server (Apple answers 404), the server attributes are null instead of the read failing.
+Retrieves the MDM server assigned to a specific device. When the device is not assigned to a server (Apple answers 404), the server attributes are null instead of the read failing. A serial number Apple does not know is expected to return 404 as well (Apple documents 404 Not Found for this request; not verified), so null server attributes do not prove that the device exists; use the `axm_org_device` data source to check that. Works with either provider scope, `business.api` or `school.api`.
 
 ## Example Usage
 
@@ -17,8 +17,9 @@ data "axm_org_device_assigned_server" "example" {
   device_id = "GX7N12345XYZ"
 }
 
-output "assigned_server" {
-  value = data.axm_org_device_assigned_server.example
+# Null when the device is not assigned to a server, and expected to be null as well when Apple does not know the serial number.
+output "assigned_server_name" {
+  value = data.axm_org_device_assigned_server.example.server_name
 }
 ```
 
@@ -27,7 +28,7 @@ output "assigned_server" {
 
 ### Required
 
-- `device_id` (String) The opaque resource ID that uniquely identifies the device.
+- `device_id` (String) The device's serial number, which is Apple's ID for an organization device.
 
 ### Optional
 
@@ -35,16 +36,16 @@ output "assigned_server" {
 
 ### Read-Only
 
-- `created_date_time` (String) The date and time of the creation of the resource.
-- `id` (String) The opaque resource ID that uniquely identifies the resource.
-- `mdm_server_id` (String) The opaque resource ID that uniquely identifies the assigned MDM server. Null when the device is not assigned to one.
+- `created_date_time` (String) When the assigned MDM server was created (a property of the server, not of the assignment). Null when the device is not assigned to one. Apple returns MDM server timestamps about 8 hours off: Pacific time labeled `Z` (UTC).
+- `id` (String) Same as `device_id`.
+- `mdm_server_id` (String) The ID of the assigned MDM server. Null when the device is not assigned to one.
 - `server_name` (String) The assigned MDM server's name. Null when the device is not assigned to one.
-- `server_type` (String) The type of the assigned MDM server: MDM, APPLE_CONFIGURATOR, APPLE_MDM. Null when the device is not assigned to one.
-- `updated_date_time` (String) The date and time of the most-recent update for the resource.
+- `server_type` (String) The type of the assigned MDM server: `MDM` for a server you add, `APPLE_MDM` for Apple Business's built-in device management, or `APPLE_CONFIGURATOR` for the Apple Configurator service. Null when the device is not assigned to one.
+- `updated_date_time` (String) When the assigned MDM server was last updated (a property of the server, not of the assignment). Null when the device is not assigned to one. Apple returns MDM server timestamps about 8 hours off: Pacific time labeled `Z` (UTC).
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.

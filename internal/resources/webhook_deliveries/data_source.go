@@ -100,7 +100,7 @@ func (d *WebhookDeliveriesDataSource) Schema(ctx context.Context, req datasource
 				Optional:    true,
 				Description: "When true, asks Apple for the event each delivery sent and fills in the event attribute of every delivery. Otherwise event is null.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"deliveries": schema.ListNestedAttribute{
 				Computed:    true,
 				Description: "The webhook's deliveries.",

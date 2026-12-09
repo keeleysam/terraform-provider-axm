@@ -52,21 +52,21 @@ func (d *BlueprintsDataSource) Metadata(ctx context.Context, req datasource.Meta
 
 func (d *BlueprintsDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches the list of Blueprints from Apple Business Manager.",
+		Description: "Lists the blueprints in Apple Business. The list has no app, package, Configuration or member IDs; read one blueprint with `axm_blueprint` for those. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Identifier for this data source.",
+				Description: "A fixed value for this data source, the same on every read.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"blueprints": schema.ListNestedAttribute{
-				Description: "List of Blueprints.",
+				Description: "The blueprints, in the order Apple returns them.",
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
 							Computed:    true,
-							Description: "The Blueprint ID.",
+							Description: "The blueprint's ID, assigned by Apple.",
 						},
 						"name": schema.StringAttribute{
 							Computed:    true,
@@ -74,15 +74,15 @@ func (d *BlueprintsDataSource) Schema(ctx context.Context, req datasource.Schema
 						},
 						"description": schema.StringAttribute{
 							Computed:    true,
-							Description: "The Blueprint description.",
+							Description: "The blueprint's description. Null when it has none.",
 						},
 						"status": schema.StringAttribute{
 							Computed:    true,
-							Description: "The current status of the Blueprint.",
+							Description: "The blueprint's status: `ACTIVE`, or `TO_BE_DELETED` while its deletion is pending.",
 						},
 						"app_license_deficient": schema.BoolAttribute{
 							Computed:    true,
-							Description: "Whether the Blueprint is missing app licenses.",
+							Description: "Whether the blueprint lacks enough app licenses for all its assigned members.",
 						},
 						"created_date_time": schema.StringAttribute{
 							Computed:    true,

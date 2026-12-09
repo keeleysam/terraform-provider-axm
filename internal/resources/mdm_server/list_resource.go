@@ -50,7 +50,7 @@ func (r *MdmServerListResource) Configure(ctx context.Context, req resource.Conf
 
 func (r *MdmServerListResource) ListResourceConfigSchema(ctx context.Context, req list.ListResourceSchemaRequest, resp *list.ListResourceSchemaResponse) {
 	resp.Schema = listschema.Schema{
-		Description: "Finds MDM servers in Apple Business Manager, to import them as axm_mdm_server resources.",
+		Description: "Finds MDM servers in Apple Business, to import them as `axm_mdm_server` resources with `terraform query` (Terraform 1.14 or later). Each result is shown under the server's name and identified by its ID. The filters are applied by the provider after Apple returns every server.",
 		Attributes: map[string]listschema.Attribute{
 			"server_name": listschema.StringAttribute{
 				Optional:    true,
@@ -62,7 +62,7 @@ func (r *MdmServerListResource) ListResourceConfigSchema(ctx context.Context, re
 			},
 			"server_type": listschema.StringAttribute{
 				Optional:    true,
-				Description: "Only servers of this type: `MDM`, `APPLE_CONFIGURATOR` or `APPLE_MDM`.",
+				Description: "Only servers of this type: `MDM` for servers you add, `APPLE_MDM` for Apple Business's built-in device management, or `APPLE_CONFIGURATOR`.",
 				Validators: []validator.String{
 					stringvalidator.OneOf("MDM", "APPLE_CONFIGURATOR", "APPLE_MDM"),
 				},

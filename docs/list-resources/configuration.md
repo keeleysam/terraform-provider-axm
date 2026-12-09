@@ -3,22 +3,27 @@
 page_title: "axm_configuration List Resource - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Searches for Apple Business Manager Configurations.
+  Finds Configurations in Apple Business, to import them as axm_configuration resources with terraform query (Terraform 1.14 or later). Each result is shown under the Configuration's name and identified by its ID. The filters are applied by the provider after Apple returns every Configuration. Results include every Configuration type, but only CUSTOM_SETTING Configurations can be imported. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_configuration (List Resource)
 
-Searches for Apple Business Manager Configurations.
+Finds Configurations in Apple Business, to import them as `axm_configuration` resources with `terraform query` (Terraform 1.14 or later). Each result is shown under the Configuration's name and identified by its ID. The filters are applied by the provider after Apple returns every Configuration. Results include every Configuration type, but only `CUSTOM_SETTING` Configurations can be imported. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
-list "axm_configuration" "wifi_configurations" {
+# Every Configuration. Run with: terraform query
+list "axm_configuration" "all" {
+  provider = axm
+}
+
+list "axm_configuration" "screensaver_configurations" {
   provider = axm
 
   config {
-    # Match Configurations that contain "Wi-Fi" in the name
-    name_contains = "Wi-Fi"
+    # Match Configurations whose name contains "Screen Saver". Only CUSTOM_SETTING Configurations can be imported.
+    name_contains = "Screen Saver"
   }
 }
 ```
@@ -28,5 +33,5 @@ list "axm_configuration" "wifi_configurations" {
 
 ### Optional
 
-- `name` (String) Filters results by a case-insensitive exact Configuration name.
-- `name_contains` (String) Filters results by a case-insensitive substring match on the Configuration name.
+- `name` (String) Only Configurations with this name (case-insensitive).
+- `name_contains` (String) Only Configurations whose name contains this text (case-insensitive).

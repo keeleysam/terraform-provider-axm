@@ -49,7 +49,7 @@ func (d *OrgDeviceActivationLockStatusDataSource) Schema(ctx context.Context, re
 				Description: "The device's serial number, which is Apple's ID for an organization device.",
 				Required:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"is_locked": schema.BoolAttribute{
 				Description: "Whether Activation Lock is enabled on the device.",
 				Computed:    true,

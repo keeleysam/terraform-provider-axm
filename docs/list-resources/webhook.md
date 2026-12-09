@@ -3,21 +3,28 @@
 page_title: "axm_webhook List Resource - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Searches Apple Business Manager webhooks.
+  Finds webhooks in Apple Business, to import them as axm_webhook resources with terraform query (Terraform 1.14 or later). Each result is shown under the webhook's name and identified by its ID. The filters are applied by the provider after Apple returns every webhook. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_webhook (List Resource)
 
-Searches Apple Business Manager webhooks.
+Finds webhooks in Apple Business, to import them as `axm_webhook` resources with `terraform query` (Terraform 1.14 or later). Each result is shown under the webhook's name and identified by its ID. The filters are applied by the provider after Apple returns every webhook. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
-list "axm_webhook" "enabled_webhooks" {
+# Every webhook. Run with: terraform query
+list "axm_webhook" "all" {
+  provider = axm
+}
+
+list "axm_webhook" "assignment_webhooks" {
   provider = axm
 
   config {
-    enabled = true
+    # Enabled webhooks that receive assigned-server changes
+    enabled    = true
+    event_type = "ORG_DEVICE_RELATIONSHIP_ASSIGNED_SERVER_CHANGED"
   }
 }
 ```
@@ -27,6 +34,6 @@ list "axm_webhook" "enabled_webhooks" {
 
 ### Optional
 
-- `enabled` (Boolean) Filters results by whether the webhook is enabled.
-- `event_type` (String) Filters results to webhooks subscribed to this event type.
-- `name` (String) Filters results by a case-insensitive exact webhook name.
+- `enabled` (Boolean) Only webhooks that are enabled (`true`) or disabled (`false`).
+- `event_type` (String) Only webhooks subscribed to this event type, matched exactly (case-sensitive): `ORG_DEVICE_ATTRIBUTE_CHANGED`, `ORG_DEVICE_ATTRIBUTE_MIGRATION_DETAILS_CHANGED`, `ORG_DEVICE_RELATIONSHIP_ASSIGNED_SERVER_CHANGED` or `ORG_DEVICE_RELATIONSHIP_WARRANTY_CHANGED`.
+- `name` (String) Only webhooks with this name (case-insensitive).

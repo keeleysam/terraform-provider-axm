@@ -48,7 +48,7 @@ func (d *MdmServerDevicesDataSource) Schema(ctx context.Context, req datasource.
 				Description: "Same as `mdm_server_id`.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"mdm_server_id": schema.StringAttribute{
 				Description: "The ID of the MDM server whose devices to list, for example `axm_mdm_server.example.id` or an ID from `axm_mdm_servers`.",
 				Required:    true,

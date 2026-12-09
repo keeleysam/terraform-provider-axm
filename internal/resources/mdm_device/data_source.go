@@ -87,7 +87,7 @@ func (d *MdmDeviceDataSource) Schema(ctx context.Context, req datasource.SchemaR
 				Required:    true,
 				Description: "The device's ID in Apple's built-in device management. Apple's examples show it equal to the serial number, which has not been checked against a live device, so look it up with `axm_mdm_devices` (for example with its `serial_number` filter) rather than assuming.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"type": schema.StringAttribute{
 				Computed:    true,
 				Description: "The resource type. Always `mdmDeviceDetails`.",

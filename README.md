@@ -31,28 +31,26 @@ If you're new to Terraform, [check out this excellent tutorial series](https://m
 
 [Read the documentation to get stuck in!](https://registry.terraform.io/providers/neilmartin83/axm/latest/docs)
 
+## Requirements
+
+Terraform 1.14 or later. Version 2.0 relies on write-only attributes, `moved` blocks between resource types, resource identity and actions.
+
+## Guides
+
+* [Upgrading to 2.0](docs/guides/upgrade-to-2.0.md): every breaking change from 1.x, with `moved` and `import` blocks that carry existing MDM servers and device assignments over without sending anything to Apple.
+* [Authentication](docs/guides/authentication.md): environment variables, ephemeral credentials, supplying an access token, Apple's token rate limit and the API account role the provider needs.
+* [Actions](docs/guides/actions.md): device commands, device release and webhook actions, and how to keep destructive ones from running by accident.
+
 ## API Rate Limit Information
 
-The Apple School and Business Manager API is rate limited. These are currently undocumented by Apple but through trial and error appear to be:
+Apple does not document the API's rate limits. The provider behaves as follows:
 
-* For endpoints using GET: 20 requests per minute
-* For endpoints using POST: 10 requests per hour
+* Requests are spread out by a shared rate limiter, 10 requests per second by default (`max_requests_per_second` or `AXM_MAX_REQUESTS_PER_SECOND`).
+* Rate limited responses (HTTP 429) are retried with exponential backoff, honoring `Retry-After` as long as the wait fits in the operation's timeout. GET, PUT, PATCH and DELETE requests are also retried on transient server errors; POST requests only on 429.
+* Apple's token endpoint throttles an API account after about 20 token requests in about 5 minutes, and every provider process requests its own token. The [authentication guide](docs/guides/authentication.md#apples-token-rate-limit) explains how to supply one token to a whole run instead.
 
-When triggered, the API returns a 429 (too many requests) response with a `Retry-After` header containing a value in seconds. The provider behaves as follows:
-
-* If `Retry-After` is less than or equal to `60`, wait for the number of seconds specified and retry the request
-* If `Retry-After` is greater than `60`, return an error and abort the current operation.
-
-This avoids excessive execution time, being mindful of CI/CD pipelines that are priced based on runtime.
-
-Please be mindful of these limits as running the provider too frequently may trigger rate limiting, especially with device assignment operations. Operations may take longer than expected or fail.
-
-A general recommendation is to allow 1 hour between provider runs in a production environment.
+Device assignment and release go through asynchronous organization device activities, and each `axm_org_device_assigned_server` submits its own, so assigning very large fleets is better done outside Terraform.
 
 ## Go Client
 
-As well as the Terraform provider data sources/resources, a comprehensive set of client functions are also implemented. These may be of interest to anyone who wishes to interact with this API using Go:
-
-* [client](internal/client) contains a complete client implementation to interract with all the [endpoints documented here](https://developer.apple.com/documentation/apple-school-and-business-manager-api). OAuth functions are in a separate [client_oauth.go](internal/client/client_oauth.go) file due to their complexity.
-
-Check out the [example Go scripts](examples/client) showing how the client functions can be used in other projects. The intention here is to break these out into a separate SDK eventually.
+The provider's API client lives in [internal/client](internal/client). It is an `internal` package, so other Go modules cannot import it; it exists to serve the provider and has no stable API. The [example programs](examples/client) show how it calls the [endpoints Apple documents](https://developer.apple.com/documentation/apple-school-and-business-manager-api), and run from a checkout of this repository.

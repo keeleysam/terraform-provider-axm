@@ -49,20 +49,20 @@ func (d *UserGroupDataSource) Metadata(ctx context.Context, req datasource.Metad
 
 func (d *UserGroupDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches information about a specific user group from Apple Business Manager.",
+		Description: "Fetches one user group in Apple Business by ID, with the IDs of its members. Use `axm_user_groups` to find a group's ID. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
-				Description: "The user group ID.",
+				Description: "The user group's ID, assigned by Apple.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The resource type.",
+				Description: "The resource type. Always `userGroups`.",
 			},
 			"ou_id": schema.StringAttribute{
 				Computed:    true,
-				Description: "The identifier of the organizational unit the group belongs to.",
+				Description: "The ID of the organizational unit the group belongs to (an `axm_organizational_unit` ID).",
 			},
 			"name": schema.StringAttribute{
 				Computed:    true,
@@ -70,7 +70,7 @@ func (d *UserGroupDataSource) Schema(ctx context.Context, req datasource.SchemaR
 			},
 			"group_type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The type of group.",
+				Description: "The group type: `STANDARD` (members added by hand) or `SMART` (members chosen by rules).",
 			},
 			"total_member_count": schema.Int64Attribute{
 				Computed:    true,
@@ -78,7 +78,7 @@ func (d *UserGroupDataSource) Schema(ctx context.Context, req datasource.SchemaR
 			},
 			"status": schema.StringAttribute{
 				Computed:    true,
-				Description: "The status of the group.",
+				Description: "The group's status. Apple documents one value, `ACTIVE`.",
 			},
 			"created_date_time": schema.StringAttribute{
 				Computed:    true,
@@ -91,7 +91,7 @@ func (d *UserGroupDataSource) Schema(ctx context.Context, req datasource.SchemaR
 			"user_ids": schema.ListAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "User IDs associated with the group.",
+				Description: "The IDs of the group's members (`axm_user` IDs). The order is not significant.",
 			},
 		},
 	}

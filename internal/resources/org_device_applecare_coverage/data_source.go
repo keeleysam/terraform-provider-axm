@@ -55,28 +55,28 @@ func (d *OrgDeviceAppleCareCoverageDataSource) Metadata(ctx context.Context, req
 
 func (d *OrgDeviceAppleCareCoverageDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Retrieves information about the AppleCare coverage for a specific device.",
+		Description: "Retrieves the AppleCare coverage of one organization device. A device can have several coverages, for example its Limited Warranty and an AppleCare plan, so the result is a list. Whether Apple answers an unknown serial number with an error or an empty list has not been checked. Works with either provider scope, `business.api` or `school.api`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Device Identifier.",
+				Description: "The device's serial number, which is Apple's ID for an organization device.",
 				Required:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"applecare_coverage_resources": schema.ListNestedAttribute{
-				Description: "List of AppleCare coverage resources associated with the device.",
+				Description: "The device's coverages, in the order Apple returns them.",
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
-							Description: "The opaque resource ID that uniquely identifies the resource.",
+							Description: "The coverage's ID, assigned by Apple.",
 							Computed:    true,
 						},
 						"agreement_number": schema.StringAttribute{
-							Description: "Agreement number associated with device coverage. This field isn't applicable for Limited Warranty and AppleCare+ for Business Essentials.",
+							Description: "Agreement number associated with device coverage. This field isn't applicable for Limited Warranty and AppleCare+ for Business.",
 							Computed:    true,
 						},
 						"contract_cancel_date_time": schema.StringAttribute{
-							Description: "UTC date when coverage was canceled for the device. This field isn't applicable for Limited Warranty and AppleCare+ for Business Essentials.",
+							Description: "UTC date when coverage was canceled for the device. This field isn't applicable for Limited Warranty and AppleCare+ for Business.",
 							Computed:    true,
 						},
 						"description": schema.StringAttribute{
@@ -84,27 +84,27 @@ func (d *OrgDeviceAppleCareCoverageDataSource) Schema(ctx context.Context, req d
 							Computed:    true,
 						},
 						"end_date_time": schema.StringAttribute{
-							Description: "UTC date when coverage period ends for the device. This field isn't applicable for AppleCare+ for Business Essentials.",
+							Description: "UTC date when coverage period ends for the device. This field isn't applicable for AppleCare+ for Business.",
 							Computed:    true,
 						},
 						"is_canceled": schema.BoolAttribute{
-							Description: "Indicates whether coverage is canceled for the device. This field isn't applicable for Limited Warranty and AppleCare+ for Business Essentials.",
+							Description: "Indicates whether coverage is canceled for the device. This field isn't applicable for Limited Warranty and AppleCare+ for Business.",
 							Computed:    true,
 						},
 						"is_renewable": schema.BoolAttribute{
-							Description: "Indicates whether coverage renews after endDateTime for the device. This field isn't applicable for Limited Warranty.",
+							Description: "Indicates whether coverage renews after `end_date_time` for the device. This field isn't applicable for Limited Warranty.",
 							Computed:    true,
 						},
 						"payment_type": schema.StringAttribute{
-							Description: "Payment type of device coverage. Possible values: 'ABE_SUBSCRIPTION', 'PAID_UP_FRONT', 'SUBSCRIPTION', 'NONE'.",
+							Description: "Payment type of device coverage: `ABE_SUBSCRIPTION`, `PAID_UP_FRONT`, `SUBSCRIPTION` or `NONE`.",
 							Computed:    true,
 						},
 						"start_date_time": schema.StringAttribute{
-							Description: "UTC date when coverage period commenced. For AppleCare+ for Business Essentials, it's UTC date when a device enrolls into the plan.",
+							Description: "UTC date when coverage period commenced. For AppleCare+ for Business, it's UTC date when a device enrolls into the plan.",
 							Computed:    true,
 						},
 						"status": schema.StringAttribute{
-							Description: "The current status of device coverage. Possible values: 'ACTIVE', 'INACTIVE'",
+							Description: "The current status of device coverage: `ACTIVE` or `INACTIVE`.",
 							Computed:    true,
 						},
 					},

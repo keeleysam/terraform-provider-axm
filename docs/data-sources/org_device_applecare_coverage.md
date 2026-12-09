@@ -3,22 +3,26 @@
 page_title: "axm_org_device_applecare_coverage Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Retrieves information about the AppleCare coverage for a specific device.
+  Retrieves the AppleCare coverage of one organization device. A device can have several coverages, for example its Limited Warranty and an AppleCare plan, so the result is a list. Whether Apple answers an unknown serial number with an error or an empty list has not been checked. Works with either provider scope, business.api or school.api.
 ---
 
 # axm_org_device_applecare_coverage (Data Source)
 
-Retrieves information about the AppleCare coverage for a specific device.
+Retrieves the AppleCare coverage of one organization device. A device can have several coverages, for example its Limited Warranty and an AppleCare plan, so the result is a list. Whether Apple answers an unknown serial number with an error or an empty list has not been checked. Works with either provider scope, `business.api` or `school.api`.
 
 ## Example Usage
 
 ```terraform
 data "axm_org_device_applecare_coverage" "example" {
-  id = "FAKESERIAL12345"
+  id = "GX7N12345XYZ"
 }
 
-output "applecare_coverage" {
-  value = data.axm_org_device_applecare_coverage.example
+# A device can have several coverages, such as its Limited Warranty and an AppleCare plan.
+output "active_coverage" {
+  value = [for coverage in data.axm_org_device_applecare_coverage.example.applecare_coverage_resources : {
+    description = coverage.description
+    ends        = coverage.end_date_time
+  } if coverage.status == "ACTIVE"]
 }
 ```
 
@@ -27,7 +31,7 @@ output "applecare_coverage" {
 
 ### Required
 
-- `id` (String) Device Identifier.
+- `id` (String) The device's serial number, which is Apple's ID for an organization device.
 
 ### Optional
 
@@ -35,14 +39,14 @@ output "applecare_coverage" {
 
 ### Read-Only
 
-- `applecare_coverage_resources` (Attributes List) List of AppleCare coverage resources associated with the device. (see [below for nested schema](#nestedatt--applecare_coverage_resources))
+- `applecare_coverage_resources` (Attributes List) The device's coverages, in the order Apple returns them. (see [below for nested schema](#nestedatt--applecare_coverage_resources))
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.
 
 
 <a id="nestedatt--applecare_coverage_resources"></a>
@@ -50,13 +54,13 @@ Optional:
 
 Read-Only:
 
-- `agreement_number` (String) Agreement number associated with device coverage. This field isn't applicable for Limited Warranty and AppleCare+ for Business Essentials.
-- `contract_cancel_date_time` (String) UTC date when coverage was canceled for the device. This field isn't applicable for Limited Warranty and AppleCare+ for Business Essentials.
+- `agreement_number` (String) Agreement number associated with device coverage. This field isn't applicable for Limited Warranty and AppleCare+ for Business.
+- `contract_cancel_date_time` (String) UTC date when coverage was canceled for the device. This field isn't applicable for Limited Warranty and AppleCare+ for Business.
 - `description` (String) Description of device coverage.
-- `end_date_time` (String) UTC date when coverage period ends for the device. This field isn't applicable for AppleCare+ for Business Essentials.
-- `id` (String) The opaque resource ID that uniquely identifies the resource.
-- `is_canceled` (Boolean) Indicates whether coverage is canceled for the device. This field isn't applicable for Limited Warranty and AppleCare+ for Business Essentials.
-- `is_renewable` (Boolean) Indicates whether coverage renews after endDateTime for the device. This field isn't applicable for Limited Warranty.
-- `payment_type` (String) Payment type of device coverage. Possible values: 'ABE_SUBSCRIPTION', 'PAID_UP_FRONT', 'SUBSCRIPTION', 'NONE'.
-- `start_date_time` (String) UTC date when coverage period commenced. For AppleCare+ for Business Essentials, it's UTC date when a device enrolls into the plan.
-- `status` (String) The current status of device coverage. Possible values: 'ACTIVE', 'INACTIVE'
+- `end_date_time` (String) UTC date when coverage period ends for the device. This field isn't applicable for AppleCare+ for Business.
+- `id` (String) The coverage's ID, assigned by Apple.
+- `is_canceled` (Boolean) Indicates whether coverage is canceled for the device. This field isn't applicable for Limited Warranty and AppleCare+ for Business.
+- `is_renewable` (Boolean) Indicates whether coverage renews after `end_date_time` for the device. This field isn't applicable for Limited Warranty.
+- `payment_type` (String) Payment type of device coverage: `ABE_SUBSCRIPTION`, `PAID_UP_FRONT`, `SUBSCRIPTION` or `NONE`.
+- `start_date_time` (String) UTC date when coverage period commenced. For AppleCare+ for Business, it's UTC date when a device enrolls into the plan.
+- `status` (String) The current status of device coverage: `ACTIVE` or `INACTIVE`.

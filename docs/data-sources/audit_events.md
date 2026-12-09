@@ -3,23 +3,30 @@
 page_title: "axm_audit_events Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches audit events that match the provided criteria.
+  Fetches the audit events in a time window, optionally narrowed to one actor, one subject or one event type. The data source reads every page Apple returns, so a busy window can be large. Apple does not record everything here: in testing there were no events for creating, changing or deleting MDM servers, for downloading MDM server tokens, or for creating or renaming organizational units, so the audit log cannot be used to alert on those. Event timestamps were checked to be true UTC. An API account whose role does not include audit events gets a 403 error. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_audit_events (Data Source)
 
-Fetches audit events that match the provided criteria.
+Fetches the audit events in a time window, optionally narrowed to one actor, one subject or one event type. The data source reads every page Apple returns, so a busy window can be large. Apple does not record everything here: in testing there were no events for creating, changing or deleting MDM servers, for downloading MDM server tokens, or for creating or renaming organizational units, so the audit log cannot be used to alert on those. Event timestamps were checked to be true UTC. An API account whose role does not include audit events gets a 403 error. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
-data "axm_audit_events" "example" {
+# Devices assigned to an MDM server during one day. Timestamps are UTC.
+data "axm_audit_events" "assignments" {
   start_timestamp = "2026-03-01T00:00:00Z"
-  end_timestamp   = "2026-03-02T23:59:59Z"
+  end_timestamp   = "2026-03-02T00:00:00Z"
+  event_type      = "DEVICE_ASSIGNED_TO_SERVER"
 }
 
-output "example_audit_events" {
-  value = data.axm_audit_events.example
+output "assignments" {
+  value = [for event in data.axm_audit_events.assignments.events : {
+    when    = event.event_date_time
+    by      = event.actor_name
+    device  = event.subject_name
+    details = jsondecode(event.event_data_json)
+  }]
 }
 ```
 
@@ -28,30 +35,30 @@ output "example_audit_events" {
 
 ### Required
 
-- `end_timestamp` (String) ISO8601 end timestamp for the query range (UTC).
-- `start_timestamp` (String) ISO8601 start timestamp for the query range (UTC).
+- `end_timestamp` (String) The end of the time window, an ISO 8601 timestamp such as `2026-03-02T00:00:00Z`. Apple does not document whether the window includes its bounds.
+- `start_timestamp` (String) The start of the time window, an ISO 8601 timestamp such as `2026-03-01T00:00:00Z`. Apple does not document whether the window includes its bounds.
 
 ### Optional
 
-- `actor_id` (String) Unique identifier of the actor to filter by.
-- `cursor` (String) Pagination cursor for the first page.
-- `event_type` (String) The type of event to filter by.
-- `fields` (List of String) Fields to include in the response.
-- `limit` (Number) Maximum number of events to request per page.
-- `subject_id` (String) Unique identifier of the subject to filter by.
+- `actor_id` (String) Only return events performed by the actor with this ID. Apple accepts one actor per query.
+- `cursor` (String) A page cursor from Apple to start from instead of the first page. The data source then reads every page after it. Rarely needed.
+- `event_type` (String) Only return events of this type, one of Apple's [AuditEventType](https://developer.apple.com/documentation/applebusinessapi/auditeventtype) values such as `DEVICE_ASSIGNED_TO_SERVER`. Apple accepts one type per query.
+- `fields` (List of String) The attributes to ask Apple for, sent as `fields[auditEvents]`. Use Apple's camelCase names, such as `eventDateTime` and `actorName`, not the attribute names of this data source. Attributes left out are null.
+- `limit` (Number) How many events to request per page, up to Apple's maximum of 1000, which is the default. The data source still reads every page, so this does not limit how many events are returned.
+- `subject_id` (String) Only return events that affected the subject with this ID. Apple accepts one subject per query.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
-- `events` (Attributes List) List of audit events. (see [below for nested schema](#nestedatt--events))
-- `id` (String) Identifier for this data source.
+- `events` (Attributes List) The matching audit events, in the order Apple returns them. (see [below for nested schema](#nestedatt--events))
+- `id` (String) A hash of the arguments, so the same arguments always give the same ID.
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.
 
 
 <a id="nestedatt--events"></a>
@@ -61,16 +68,16 @@ Read-Only:
 
 - `actor_id` (String) Unique identifier of the actor.
 - `actor_name` (String) Display name of the actor.
-- `actor_type` (String) The type of entity that performed the action.
-- `category` (String) The category of the event.
-- `event_data_json` (String) JSON payload for event-specific data.
-- `event_data_property_key` (String) Property key for event-specific data.
-- `event_date_time` (String) Timestamp when the event occurred (ISO8601 format, UTC).
-- `event_type` (String) The type of event that occurred.
+- `actor_type` (String) What performed the action: `USER`, `API_USER` (an API account) or `SYSTEM`.
+- `category` (String) The event's category: `ORGANIZATION`, `ACCOUNT_ACTIVITY`, `DEVICE_INVENTORY`, `PURCHASING`, `DEVICE_MANAGEMENT`, `WEBHOOK_ACTIVITY` or `ACCESS_MANAGEMENT`.
+- `event_data_json` (String) The event's details as a JSON object: every attribute Apple returned besides the ones above, keyed by Apple's attribute name, so the details are under the key named by `event_data_property_key`, for example `{"eventDataApiAccountCreatedWithKey":{...}}`.
+- `event_data_property_key` (String) The name of the attribute in which Apple returns this event's details, such as `eventDataApiAccountCreatedWithKey`. The details themselves are in `event_data_json`.
+- `event_date_time` (String) When the event happened, an ISO 8601 timestamp in UTC.
+- `event_type` (String) The event type, one of Apple's [AuditEventType](https://developer.apple.com/documentation/applebusinessapi/auditeventtype) values.
 - `group_id` (String) Identifier for grouping related events.
-- `id` (String) The opaque resource ID that uniquely identifies the resource.
-- `outcome` (String) The result of the action.
+- `id` (String) The audit event's ID, assigned by Apple.
+- `outcome` (String) The result of the action: `SUCCESS` or `FAILURE`.
 - `subject_id` (String) Unique identifier of the subject.
 - `subject_name` (String) Display name of the subject.
-- `subject_type` (String) The type of entity that was affected.
-- `type` (String) The resource type.
+- `subject_type` (String) What the action affected: `ORGANIZATION`, `USER`, `LOCATION`, `DEVICE`, `COLLECTION`, `DEVICE_MANAGEMENT_SETTING`, `SUBSCRIPTION`, `DOMAIN`, `API_USER`, `WEBHOOK`, `ROLE`, `IDP` or `INVITATION`.
+- `type` (String) The resource type. Always `auditEvents`.

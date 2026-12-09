@@ -52,46 +52,46 @@ func (d *ConfigurationsDataSource) Metadata(ctx context.Context, req datasource.
 
 func (d *ConfigurationsDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches the list of configurations from Apple Business Manager.",
+		Description: "Lists the Configurations in Apple Business, of every type. Apple's list leaves out the profile and its file name, so to read them look up the Configuration with `axm_configuration`. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Identifier for this data source.",
+				Description: "A fixed value for this data source, the same on every read.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"configurations": schema.ListNestedAttribute{
-				Description: "List of configurations.",
+				Description: "The Configurations, in the order Apple returns them.",
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
 							Computed:    true,
-							Description: "The configuration ID.",
+							Description: "The Configuration's ID, assigned by Apple.",
 						},
 						"type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The resource type.",
+							Description: "The resource type. Always `configurations`.",
 						},
 						"name": schema.StringAttribute{
 							Computed:    true,
-							Description: "The configuration name.",
+							Description: "The Configuration's name.",
 						},
 						"configuration_type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The configuration type (e.g. AIR_DROP, AUTHENTICATION_SCREEN_LOCK, CUSTOM_SETTING).",
+							Description: "The Configuration's type, such as `CUSTOM_SETTING`, `WIFI`, `VPN`, `CERTIFICATE` or `FILE_VAULT`; Apple lists all 23 types under [ConfigurationType](https://developer.apple.com/documentation/applebusinessapi/configurationtype). Only `CUSTOM_SETTING` Configurations can be created or changed through the API (with `axm_configuration`); the other types are read-only.",
 						},
 						"configured_for_platforms": schema.ListAttribute{
 							ElementType: types.StringType,
 							Computed:    true,
-							Description: "Platforms the configuration applies to.",
+							Description: "The platforms the Configuration targets: any of `PLATFORM_MACOS`, `PLATFORM_IOS` (iOS and iPadOS), `PLATFORM_TVOS` and `PLATFORM_VISIONOS`.",
 						},
 						"created_date_time": schema.StringAttribute{
 							Computed:    true,
-							Description: "The created date and time.",
+							Description: "When the Configuration was created.",
 						},
 						"updated_date_time": schema.StringAttribute{
 							Computed:    true,
-							Description: "The updated date and time.",
+							Description: "When the Configuration was last updated.",
 						},
 					},
 				},

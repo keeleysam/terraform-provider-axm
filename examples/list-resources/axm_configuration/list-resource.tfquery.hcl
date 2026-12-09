@@ -1,8 +1,13 @@
-list "axm_configuration" "wifi_configurations" {
+# Every Configuration. Run with: terraform query
+list "axm_configuration" "all" {
+  provider = axm
+}
+
+list "axm_configuration" "screensaver_configurations" {
   provider = axm
 
   config {
-    # Match Configurations that contain "Wi-Fi" in the name
-    name_contains = "Wi-Fi"
+    # Match Configurations whose name contains "Screen Saver". Only CUSTOM_SETTING Configurations can be imported.
+    name_contains = "Screen Saver"
   }
 }

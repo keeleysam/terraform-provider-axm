@@ -3,20 +3,20 @@
 page_title: "axm_webhooks Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches Apple Business Manager webhooks. Apple does not return webhook secrets.
+  Lists the webhooks in Apple Business. Apple never returns webhook secrets. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_webhooks (Data Source)
 
-Fetches Apple Business Manager webhooks. Apple does not return webhook secrets.
+Lists the webhooks in Apple Business. Apple never returns webhook secrets. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
 data "axm_webhooks" "all" {}
 
-output "webhooks" {
-  value = data.axm_webhooks.all.webhooks
+output "disabled_webhooks" {
+  value = [for webhook in data.axm_webhooks.all.webhooks : webhook.name if !webhook.enabled]
 }
 ```
 
@@ -29,7 +29,7 @@ output "webhooks" {
 
 ### Read-Only
 
-- `id` (String) Identifier for this data source.
+- `id` (String) A fixed value for this data source, the same on every read.
 - `webhooks` (Attributes List) The webhooks in the organization. (see [below for nested schema](#nestedatt--webhooks))
 
 <a id="nestedatt--timeouts"></a>
@@ -37,7 +37,7 @@ output "webhooks" {
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.
 
 
 <a id="nestedatt--webhooks"></a>
@@ -47,8 +47,8 @@ Read-Only:
 
 - `created_date_time` (String) The date and time the webhook was created.
 - `enabled` (Boolean) Whether the webhook is enabled.
-- `event_types` (List of String) The event types to which the webhook subscribes.
-- `id` (String) The webhook ID.
+- `event_types` (List of String) The event types the webhook subscribes to: any of `ORG_DEVICE_ATTRIBUTE_CHANGED`, `ORG_DEVICE_ATTRIBUTE_MIGRATION_DETAILS_CHANGED`, `ORG_DEVICE_RELATIONSHIP_ASSIGNED_SERVER_CHANGED` and `ORG_DEVICE_RELATIONSHIP_WARRANTY_CHANGED`. The order is not significant.
+- `id` (String) The webhook's ID, assigned by Apple.
 - `name` (String) The name of the webhook.
 - `updated_date_time` (String) The date and time the webhook was last updated.
 - `url` (String) The URL that receives webhook notifications.

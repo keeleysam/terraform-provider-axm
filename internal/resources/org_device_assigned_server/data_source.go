@@ -46,19 +46,19 @@ func (d *OrgDeviceAssignedServerDataSource) Metadata(ctx context.Context, req da
 
 func (d *OrgDeviceAssignedServerDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Retrieves the MDM server assigned to a specific device. When the device is not assigned to a server (Apple answers 404), the server attributes are null instead of the read failing.",
+		Description: "Retrieves the MDM server assigned to a specific device. When the device is not assigned to a server (Apple answers 404), the server attributes are null instead of the read failing. A serial number Apple does not know is expected to return 404 as well (Apple documents 404 Not Found for this request; not verified), so null server attributes do not prove that the device exists; use the `axm_org_device` data source to check that. Works with either provider scope, `business.api` or `school.api`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "The opaque resource ID that uniquely identifies the resource.",
+				Description: "Same as `device_id`.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"device_id": schema.StringAttribute{
-				Description: "The opaque resource ID that uniquely identifies the device.",
+				Description: "The device's serial number, which is Apple's ID for an organization device.",
 				Required:    true,
 			},
 			"mdm_server_id": schema.StringAttribute{
-				Description: "The opaque resource ID that uniquely identifies the assigned MDM server. Null when the device is not assigned to one.",
+				Description: "The ID of the assigned MDM server. Null when the device is not assigned to one.",
 				Computed:    true,
 			},
 			"server_name": schema.StringAttribute{
@@ -66,15 +66,15 @@ func (d *OrgDeviceAssignedServerDataSource) Schema(ctx context.Context, req data
 				Computed:    true,
 			},
 			"server_type": schema.StringAttribute{
-				Description: "The type of the assigned MDM server: MDM, APPLE_CONFIGURATOR, APPLE_MDM. Null when the device is not assigned to one.",
+				Description: "The type of the assigned MDM server: `MDM` for a server you add, `APPLE_MDM` for Apple Business's built-in device management, or `APPLE_CONFIGURATOR` for the Apple Configurator service. Null when the device is not assigned to one.",
 				Computed:    true,
 			},
 			"created_date_time": schema.StringAttribute{
-				Description: "The date and time of the creation of the resource.",
+				Description: "When the assigned MDM server was created (a property of the server, not of the assignment). Null when the device is not assigned to one. Apple returns MDM server timestamps about 8 hours off: Pacific time labeled `Z` (UTC).",
 				Computed:    true,
 			},
 			"updated_date_time": schema.StringAttribute{
-				Description: "The date and time of the most-recent update for the resource.",
+				Description: "When the assigned MDM server was last updated (a property of the server, not of the assignment). Null when the device is not assigned to one. Apple returns MDM server timestamps about 8 hours off: Pacific time labeled `Z` (UTC).",
 				Computed:    true,
 			},
 		},

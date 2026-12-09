@@ -48,45 +48,45 @@ func (d *ConfigurationDataSource) Metadata(ctx context.Context, req datasource.M
 
 func (d *ConfigurationDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches information about a specific configuration from Apple Business Manager.",
+		Description: "Fetches one Configuration by ID, including the profile of a `CUSTOM_SETTING` Configuration. Use `axm_configurations` to find a Configuration's ID. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
-				Description: "The configuration ID.",
+				Description: "The Configuration's ID, assigned by Apple.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The resource type.",
+				Description: "The resource type. Always `configurations`.",
 			},
 			"name": schema.StringAttribute{
 				Computed:    true,
-				Description: "The configuration name.",
+				Description: "The Configuration's name.",
 			},
 			"configuration_type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The configuration type (e.g. AIR_DROP, AUTHENTICATION_SCREEN_LOCK, CUSTOM_SETTING).",
+				Description: "The Configuration's type, such as `CUSTOM_SETTING`, `WIFI`, `VPN`, `CERTIFICATE` or `FILE_VAULT`; Apple lists all 23 types under [ConfigurationType](https://developer.apple.com/documentation/applebusinessapi/configurationtype). Only `CUSTOM_SETTING` Configurations can be created or changed through the API (with `axm_configuration`); the other types are read-only.",
 			},
 			"configured_for_platforms": schema.ListAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "Platforms the configuration applies to.",
+				Description: "The platforms the Configuration targets: any of `PLATFORM_MACOS`, `PLATFORM_IOS` (iOS and iPadOS), `PLATFORM_TVOS` and `PLATFORM_VISIONOS`.",
 			},
 			"configuration_profile": schema.StringAttribute{
 				Computed:    true,
-				Description: "The XML content of the configuration profile in Apple .plist format. Only present for CUSTOM_SETTING configurations.",
+				Description: "The XML content of the configuration profile in Apple .plist format. Only present for `CUSTOM_SETTING` Configurations. A profile can hold secrets such as Wi-Fi passwords or certificates, and this value is stored in state in plain text.",
 			},
 			"filename": schema.StringAttribute{
 				Computed:    true,
-				Description: "The filename for the configuration profile (for example, Settings.mobileconfig). Only present for CUSTOM_SETTING configurations.",
+				Description: "The configuration profile's file name, such as `Settings.mobileconfig`. Only present for `CUSTOM_SETTING` Configurations.",
 			},
 			"created_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The created date and time.",
+				Description: "When the Configuration was created.",
 			},
 			"updated_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The updated date and time.",
+				Description: "When the Configuration was last updated.",
 			},
 		},
 	}

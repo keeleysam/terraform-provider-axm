@@ -3,22 +3,28 @@
 page_title: "axm_package Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches information about a specific package from Apple Business Manager.
+  Fetches one package (an installer package that blueprints can deploy) by ID. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_package (Data Source)
 
-Fetches information about a specific package from Apple Business Manager.
+Fetches one package (an installer package that blueprints can deploy) by ID. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
-data "axm_package" "example" {
-  id = "pkg-12345"
+# Look up a package's ID by name, then read it.
+data "axm_packages" "all" {}
+
+data "axm_package" "agent" {
+  id = one([for package in data.axm_packages.all.packages : package.id if package.name == "Monitoring Agent"])
 }
 
-output "example_package" {
-  value = data.axm_package.example
+output "agent_package" {
+  value = {
+    version    = data.axm_package.agent.version
+    bundle_ids = data.axm_package.agent.bundle_ids
+  }
 }
 ```
 
@@ -27,7 +33,7 @@ output "example_package" {
 
 ### Required
 
-- `id` (String) The package ID.
+- `id` (String) The package's ID, assigned by Apple.
 
 ### Optional
 
@@ -35,13 +41,13 @@ output "example_package" {
 
 ### Read-Only
 
-- `bundle_ids` (List of String) Bundle IDs in the package.
-- `created_date_time` (String) The created date and time.
+- `bundle_ids` (List of String) The bundle identifiers of the apps in the package.
+- `created_date_time` (String) When the package was created.
 - `description` (String) The package description.
-- `hash` (String) The hex string hash of the package file.
+- `hash` (String) The hash of the package file as a hex string. Apple does not name the hash algorithm.
 - `name` (String) The package name.
-- `type` (String) The resource type.
-- `updated_date_time` (String) The updated date and time.
+- `type` (String) The resource type. Always `packages`.
+- `updated_date_time` (String) When the package was last updated.
 - `url` (String) The HTTPS URL to download the package.
 - `version` (String) The package version.
 
@@ -50,4 +56,4 @@ output "example_package" {
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.

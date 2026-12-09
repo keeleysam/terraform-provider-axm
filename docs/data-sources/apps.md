@@ -3,20 +3,25 @@
 page_title: "axm_apps Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches the list of apps from Apple Business Manager.
+  Lists the apps the organization has acquired. This is not a license inventory: Apple returns no license counts and no locations, and in testing an app acquired for one location had still not appeared here after 30 minutes. For licenses per location, use the Apps and Books API with that location's content token. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_apps (Data Source)
 
-Fetches the list of apps from Apple Business Manager.
+Lists the apps the organization has acquired. This is not a license inventory: Apple returns no license counts and no locations, and in testing an app acquired for one location had still not appeared here after 30 minutes. For licenses per location, use the Apps and Books API with that location's content token. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
-data "axm_apps" "example" {}
+data "axm_apps" "all" {}
 
-output "example_apps" {
-  value = data.axm_apps.example
+# Bundle IDs mapped to App Store IDs, for example to fill app_ids on an axm_blueprint. This is not a license inventory.
+output "app_ids_by_bundle_id" {
+  value = { for app in data.axm_apps.all.apps : app.bundle_id => app.id }
+}
+
+output "mac_app_names" {
+  value = [for app in data.axm_apps.all.apps : app.name if contains(app.supported_os, "SUPPORTED_OS_MACOS")]
 }
 ```
 
@@ -29,15 +34,15 @@ output "example_apps" {
 
 ### Read-Only
 
-- `apps` (Attributes List) List of apps. (see [below for nested schema](#nestedatt--apps))
-- `id` (String) Identifier for this data source.
+- `apps` (Attributes List) The apps, in the order Apple returns them. (see [below for nested schema](#nestedatt--apps))
+- `id` (String) A fixed value for this data source, the same on every read.
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.
 
 
 <a id="nestedatt--apps"></a>
@@ -47,10 +52,10 @@ Read-Only:
 
 - `app_store_url` (String) The App Store URL.
 - `bundle_id` (String) The app bundle identifier.
-- `id` (String) The app ID.
-- `is_custom_app` (Boolean) Indicates whether this is a custom B2B app.
+- `id` (String) The app's App Store ID, for example 497799835 for Xcode.
+- `is_custom_app` (Boolean) Whether this is a custom (B2B) app made for the organization.
 - `name` (String) The app name.
-- `supported_os` (List of String) Supported operating systems.
-- `type` (String) The resource type.
-- `version` (String) The app version.
+- `supported_os` (List of String) The operating systems the app supports: any of `SUPPORTED_OS_IOS`, `SUPPORTED_OS_IPADOS`, `SUPPORTED_OS_MACOS`, `SUPPORTED_OS_TVOS`, `SUPPORTED_OS_WATCHOS`, `SUPPORTED_OS_VISIONOS` and `SUPPORTED_OS_UNSPECIFIED`.
+- `type` (String) The resource type. Always `apps`.
+- `version` (String) The app's current version.
 - `website_url` (String) The app website URL.

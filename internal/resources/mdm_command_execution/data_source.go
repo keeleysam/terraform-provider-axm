@@ -78,7 +78,7 @@ func (d *MdmCommandExecutionDataSource) Schema(ctx context.Context, req datasour
 				Description: "The command execution's ID, assigned by Apple when the command is sent (for example by the `axm_mdm_command_execution` action).",
 				Required:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"command_type": schema.StringAttribute{
 				Description: "The command that was sent: `DEVICE_LOCK`, `ERASE_DEVICE`, `CLEAR_PASSCODE`, `SET_RECOVERY_LOCK`, `ROTATE_FILE_VAULT_KEY`, `SET_FIRMWARE_PASSWORD`, `ENABLE_LOST_MODE`, `DISABLE_LOST_MODE` or `PLAY_LOST_MODE_SOUND`.",
 				Computed:    true,

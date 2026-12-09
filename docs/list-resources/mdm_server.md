@@ -3,16 +3,21 @@
 page_title: "axm_mdm_server List Resource - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Finds MDM servers in Apple Business Manager, to import them as axm_mdm_server resources.
+  Finds MDM servers in Apple Business, to import them as axm_mdm_server resources with terraform query (Terraform 1.14 or later). Each result is shown under the server's name and identified by its ID. The filters are applied by the provider after Apple returns every server.
 ---
 
 # axm_mdm_server (List Resource)
 
-Finds MDM servers in Apple Business Manager, to import them as axm_mdm_server resources.
+Finds MDM servers in Apple Business, to import them as `axm_mdm_server` resources with `terraform query` (Terraform 1.14 or later). Each result is shown under the server's name and identified by its ID. The filters are applied by the provider after Apple returns every server.
 
 ## Example Usage
 
 ```terraform
+# Every MDM server. Run with: terraform query
+list "axm_mdm_server" "all" {
+  provider = axm
+}
+
 list "axm_mdm_server" "fleet_servers" {
   provider = axm
 
@@ -32,4 +37,4 @@ list "axm_mdm_server" "fleet_servers" {
 
 - `server_name` (String) Only servers with this name (case-insensitive).
 - `server_name_contains` (String) Only servers whose name contains this text (case-insensitive).
-- `server_type` (String) Only servers of this type: `MDM`, `APPLE_CONFIGURATOR` or `APPLE_MDM`.
+- `server_type` (String) Only servers of this type: `MDM` for servers you add, `APPLE_MDM` for Apple Business's built-in device management, or `APPLE_CONFIGURATOR`.

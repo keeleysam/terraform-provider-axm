@@ -49,16 +49,16 @@ func (d *PackageDataSource) Metadata(ctx context.Context, req datasource.Metadat
 
 func (d *PackageDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches information about a specific package from Apple Business Manager.",
+		Description: "Fetches one package (an installer package that blueprints can deploy) by ID. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
-				Description: "The package ID.",
+				Description: "The package's ID, assigned by Apple.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The resource type.",
+				Description: "The resource type. Always `packages`.",
 			},
 			"name": schema.StringAttribute{
 				Computed:    true,
@@ -70,12 +70,12 @@ func (d *PackageDataSource) Schema(ctx context.Context, req datasource.SchemaReq
 			},
 			"hash": schema.StringAttribute{
 				Computed:    true,
-				Description: "The hex string hash of the package file.",
+				Description: "The hash of the package file as a hex string. Apple does not name the hash algorithm.",
 			},
 			"bundle_ids": schema.ListAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "Bundle IDs in the package.",
+				Description: "The bundle identifiers of the apps in the package.",
 			},
 			"description": schema.StringAttribute{
 				Computed:    true,
@@ -87,11 +87,11 @@ func (d *PackageDataSource) Schema(ctx context.Context, req datasource.SchemaReq
 			},
 			"created_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The created date and time.",
+				Description: "When the package was created.",
 			},
 			"updated_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The updated date and time.",
+				Description: "When the package was last updated.",
 			},
 		},
 	}

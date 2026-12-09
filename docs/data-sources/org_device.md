@@ -3,22 +3,28 @@
 page_title: "axm_org_device Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches information about a specific device from Apple Business or School Manager.
+  Fetches one device in the organization by serial number, whichever MDM server it is assigned to. Works with either provider scope, business.api or school.api.
 ---
 
 # axm_org_device (Data Source)
 
-Fetches information about a specific device from Apple Business or School Manager.
+Fetches one device in the organization by serial number, whichever MDM server it is assigned to. Works with either provider scope, `business.api` or `school.api`.
 
 ## Example Usage
 
 ```terraform
+# Organization devices are looked up by serial number.
 data "axm_org_device" "example" {
   id = "GX7N12345XYZ"
 }
 
 output "example_device" {
-  value = data.axm_org_device.example
+  value = {
+    model                = data.axm_org_device.example.device_model
+    product_family       = data.axm_org_device.example.product_family
+    status               = data.axm_org_device.example.status
+    released_from_org_at = data.axm_org_device.example.released_from_org_date_time
+  }
 }
 ```
 
@@ -27,7 +33,7 @@ output "example_device" {
 
 ### Required
 
-- `id` (String) The opaque resource ID that uniquely identifies the resource.
+- `id` (String) The device's serial number, which is Apple's ID for an organization device.
 
 ### Optional
 
@@ -38,26 +44,26 @@ output "example_device" {
 - `added_to_org_date_time` (String) The date and time of adding the device to an organization.
 - `bluetooth_mac_address` (String) The device's Bluetooth MAC address.
 - `color` (String) The color of the device.
-- `device_capacity` (String) The capacity of the device.
-- `device_model` (String) The model name.
-- `eid` (String) The device's EID (if available).
+- `device_capacity` (String) The storage capacity of the device, such as 64GB.
+- `device_model` (String) The model name, such as iPhone 8.
+- `eid` (String) The device's EID. An empty string, not null, when the device has none.
 - `ethernet_mac_address` (List of String) The device's built-in Ethernet MAC addresses.
 - `imei` (List of String) The device's IMEI (if available).
 - `is_mdm_migration_capable` (Boolean) Whether the device is eligible for device management service migration.
-- `mdm_migration_deadline_date_time` (String) The deadline, in ISO 8601 format, by which the device needs to complete its device management service migration, if a migration has been requested.
-- `mdm_migration_status` (String) The device's current device management service migration state, if a migration has been requested.
+- `mdm_migration_deadline_date_time` (String) The deadline, an ISO 8601 timestamp, by which the device has to complete its device management service migration. Null if no migration has been requested.
+- `mdm_migration_status` (String) The device's device management service migration state: `REQUESTED`, `STARTED`, `SUCCESS` or `FAILED`. Null if no migration has been requested.
 - `meid` (List of String) The device's MEID (if available).
 - `order_date_time` (String) The date and time of placing the device's order.
 - `order_number` (String) The order number of the device.
 - `part_number` (String) The part number of the device.
-- `product_family` (String) The device's Apple product family: iPhone, iPad,Mac, AppleTV, Watch, or Vision.
-- `product_type` (String) The device's product type: (examples: iPhone14,3, iPad13,4, MacBookPro14,2).
-- `purchase_source_id` (String) The unique ID of the purchase source type: Apple Customer Number or Reseller Number.
-- `purchase_source_type` (String) The type of the purchase source.
-- `released_from_org_date_time` (String) The date and time the device was released from an organization. This will be null if the device hasn't been released. Currently only querying by a single device is supported. Batch device queries aren't currently supported for this property.
+- `product_family` (String) The device's product family: `Mac`, `iPhone`, `iPad`, `iPod`, `AppleTV`, `Watch` or `Vision`. `axm_mdm_devices` and `axm_mdm_server` spell product families differently (`PRODUCT_FAMILY_IPHONE`, `IPHONE`).
+- `product_type` (String) The device's product type, such as iPhone14,3, iPad13,4 or MacBookPro14,2.
+- `purchase_source_id` (String) The ID of the purchase source: the Apple Customer Number or the Reseller Number. An empty string, not null, when there is none, as for manually added devices.
+- `purchase_source_type` (String) The type of purchase source: `APPLE`, `RESELLER` or `MANUALLY_ADDED`.
+- `released_from_org_date_time` (String) When the device was released from the organization. Null if it has not been released.
 - `serial_number` (String) The device's serial number.
-- `status` (String) The device's status: ASSIGNED or UNASSIGNED. If ASSIGNED, use a separate API to get the information of the assigned server.
-- `type` (String) The type of the device.
+- `status` (String) The device's assignment status: `ASSIGNED` or `UNASSIGNED`. `axm_org_device_assigned_server` reads the server an assigned device belongs to.
+- `type` (String) The resource type. Always `orgDevices`. The kind of device is in `product_family` and `device_model`.
 - `updated_date_time` (String) The date and time of the most-recent update for the device.
 - `wifi_mac_address` (String) The device's Wi-Fi MAC address.
 
@@ -66,4 +72,4 @@ output "example_device" {
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.

@@ -70,16 +70,16 @@ func (d *UserDataSource) Metadata(ctx context.Context, req datasource.MetadataRe
 
 func (d *UserDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches information about a specific user from Apple Business Manager.",
+		Description: "Fetches one user in Apple Business by ID. Use `axm_users` to find a user's ID. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
-				Description: "The user ID.",
+				Description: "The user's ID, assigned by Apple.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The resource type.",
+				Description: "The resource type. Always `users`.",
 			},
 			"first_name": schema.StringAttribute{
 				Computed:    true,
@@ -95,11 +95,11 @@ func (d *UserDataSource) Schema(ctx context.Context, req datasource.SchemaReques
 			},
 			"status": schema.StringAttribute{
 				Computed:    true,
-				Description: "The status of the user.",
+				Description: "The user's status: `NEW`, `RELEASED`, `ACTIVE`, `DEACTIVATED`, `LOCKED` or `LOCKED_FOR_SHARED_IPAD`.",
 			},
 			"managed_apple_account": schema.StringAttribute{
 				Computed:    true,
-				Description: "The Apple Account of the user registered in the system.",
+				Description: "The user's Managed Apple Account, an email address.",
 			},
 			"is_external_user": schema.BoolAttribute{
 				Computed:    true,
@@ -107,16 +107,16 @@ func (d *UserDataSource) Schema(ctx context.Context, req datasource.SchemaReques
 			},
 			"role_ou_list": schema.ListNestedAttribute{
 				Computed:    true,
-				Description: "A list of role-organizational unit mappings for the user.",
+				Description: "The user's roles, each in one organizational unit.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"role_name": schema.StringAttribute{
 							Computed:    true,
-							Description: "The role name.",
+							Description: "The role's name as Apple Business shows it, such as Administrator or Staff. Custom roles appear under the name they were given.",
 						},
 						"ou_id": schema.StringAttribute{
 							Computed:    true,
-							Description: "The organizational unit ID.",
+							Description: "The ID of the organizational unit the role applies to (an `axm_organizational_unit` ID).",
 						},
 					},
 				},
@@ -168,7 +168,7 @@ func (d *UserDataSource) Schema(ctx context.Context, req datasource.SchemaReques
 						},
 						"type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The phone number type.",
+							Description: "The phone number type: `WORK`, `HOME` or `MOBILE`.",
 						},
 					},
 				},

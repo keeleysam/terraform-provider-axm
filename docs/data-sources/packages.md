@@ -3,20 +3,20 @@
 page_title: "axm_packages Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches the list of packages from Apple Business Manager.
+  Lists the packages (installer packages that blueprints can deploy) in Apple Business. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_packages (Data Source)
 
-Fetches the list of packages from Apple Business Manager.
+Lists the packages (installer packages that blueprints can deploy) in Apple Business. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
-data "axm_packages" "example" {}
+data "axm_packages" "all" {}
 
-output "example_packages" {
-  value = data.axm_packages.example
+output "package_ids_by_name" {
+  value = { for package in data.axm_packages.all.packages : package.name => package.id }
 }
 ```
 
@@ -29,15 +29,15 @@ output "example_packages" {
 
 ### Read-Only
 
-- `id` (String) Identifier for this data source.
-- `packages` (Attributes List) List of packages. (see [below for nested schema](#nestedatt--packages))
+- `id` (String) A fixed value for this data source, the same on every read.
+- `packages` (Attributes List) The packages, in the order Apple returns them. (see [below for nested schema](#nestedatt--packages))
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.
 
 
 <a id="nestedatt--packages"></a>
@@ -45,13 +45,13 @@ Optional:
 
 Read-Only:
 
-- `bundle_ids` (List of String) Bundle IDs in the package.
-- `created_date_time` (String) The created date and time.
+- `bundle_ids` (List of String) The bundle identifiers of the apps in the package.
+- `created_date_time` (String) When the package was created.
 - `description` (String) The package description.
-- `hash` (String) The hex string hash of the package file.
-- `id` (String) The package ID.
+- `hash` (String) The hash of the package file as a hex string. Apple does not name the hash algorithm.
+- `id` (String) The package's ID, assigned by Apple.
 - `name` (String) The package name.
-- `type` (String) The resource type.
-- `updated_date_time` (String) The updated date and time.
+- `type` (String) The resource type. Always `packages`.
+- `updated_date_time` (String) When the package was last updated.
 - `url` (String) The HTTPS URL to download the package.
 - `version` (String) The package version.

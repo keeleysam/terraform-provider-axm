@@ -53,28 +53,28 @@ func (d *BlueprintDataSource) Metadata(ctx context.Context, req datasource.Metad
 
 func (d *BlueprintDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches information about a specific Blueprint from Apple Business Manager.",
+		Description: "Fetches one blueprint by ID, with the IDs of its apps, packages, Configurations and members. Use `axm_blueprints` to find a blueprint's ID. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
-				Description: "The Blueprint ID.",
+				Description: "The blueprint's ID, assigned by Apple.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"name": schema.StringAttribute{
 				Computed:    true,
 				Description: "The Blueprint name.",
 			},
 			"description": schema.StringAttribute{
 				Computed:    true,
-				Description: "The Blueprint description.",
+				Description: "The blueprint's description. Null when it has none.",
 			},
 			"status": schema.StringAttribute{
 				Computed:    true,
-				Description: "The current status of the Blueprint.",
+				Description: "The blueprint's status: `ACTIVE`, or `TO_BE_DELETED` while its deletion is pending.",
 			},
 			"app_license_deficient": schema.BoolAttribute{
 				Computed:    true,
-				Description: "Whether the Blueprint is missing app licenses.",
+				Description: "Whether the blueprint lacks enough app licenses for all its assigned members.",
 			},
 			"created_date_time": schema.StringAttribute{
 				Computed:    true,
@@ -87,32 +87,32 @@ func (d *BlueprintDataSource) Schema(ctx context.Context, req datasource.SchemaR
 			"app_ids": schema.SetAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "App IDs associated with the Blueprint.",
+				Description: "The App Store IDs of the blueprint's apps (see `axm_apps`).",
 			},
 			"configuration_ids": schema.SetAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "Configuration IDs associated with the Blueprint.",
+				Description: "The IDs of the blueprint's Configurations (see `axm_configurations`).",
 			},
 			"package_ids": schema.SetAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "Package IDs associated with the Blueprint.",
+				Description: "The IDs of the blueprint's packages (see `axm_packages`).",
 			},
 			"org_device_ids": schema.SetAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "Device serial numbers (orgDevices IDs) associated with the Blueprint.",
+				Description: "The serial numbers of the devices in the blueprint.",
 			},
 			"user_ids": schema.SetAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "User IDs associated with the Blueprint.",
+				Description: "The IDs of the users in the blueprint (see `axm_users`).",
 			},
 			"user_group_ids": schema.SetAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "User group IDs associated with the Blueprint.",
+				Description: "The IDs of the user groups in the blueprint (see `axm_user_groups`).",
 			},
 		},
 	}

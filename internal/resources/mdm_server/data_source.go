@@ -56,7 +56,7 @@ func (d *MdmServerDataSource) Schema(ctx context.Context, req datasource.SchemaR
 				Required:    true,
 				Description: "The MDM server's ID, assigned by Apple: 32 upper-case hexadecimal characters.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"type": schema.StringAttribute{
 				Computed:    true,
 				Description: "The resource type. Always `mdmServers`.",

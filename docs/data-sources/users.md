@@ -3,20 +3,25 @@
 page_title: "axm_users Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches the list of users from Apple Business Manager.
+  Lists the users in Apple Business. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_users (Data Source)
 
-Fetches the list of users from Apple Business Manager.
+Lists the users in Apple Business. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
-data "axm_users" "example" {}
+data "axm_users" "all" {}
 
-output "example_users" {
-  value = data.axm_users.example
+# Managed Apple Accounts mapped to user IDs, for example to fill user_ids on an axm_blueprint.
+output "user_ids_by_account" {
+  value = { for user in data.axm_users.all.users : user.managed_apple_account => user.id }
+}
+
+output "active_user_count" {
+  value = length([for user in data.axm_users.all.users : user if user.status == "ACTIVE"])
 }
 ```
 
@@ -29,15 +34,15 @@ output "example_users" {
 
 ### Read-Only
 
-- `id` (String) Identifier for this data source.
-- `users` (Attributes List) List of users. (see [below for nested schema](#nestedatt--users))
+- `id` (String) A fixed value for this data source, the same on every read.
+- `users` (Attributes List) The users, in the order Apple returns them. (see [below for nested schema](#nestedatt--users))
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.
 
 
 <a id="nestedatt--users"></a>
@@ -52,17 +57,17 @@ Read-Only:
 - `email` (String) The user's email address.
 - `employee_number` (String) The employee number of the user.
 - `first_name` (String) The user's first name.
-- `id` (String) The user ID.
+- `id` (String) The user's ID, assigned by Apple.
 - `is_external_user` (Boolean) Indicates if the user is an external user invited to the organization.
 - `job_title` (String) The job title the user holds in the organization.
 - `last_name` (String) The user's last name.
-- `managed_apple_account` (String) The Apple Account of the user registered in the system.
+- `managed_apple_account` (String) The user's Managed Apple Account, an email address.
 - `middle_name` (String) The user's middle name.
 - `phone_numbers` (Attributes List) Phone numbers for the user. (see [below for nested schema](#nestedatt--users--phone_numbers))
-- `role_ou_list` (Attributes List) A list of role-organizational unit mappings for the user. (see [below for nested schema](#nestedatt--users--role_ou_list))
+- `role_ou_list` (Attributes List) The user's roles, each in one organizational unit. (see [below for nested schema](#nestedatt--users--role_ou_list))
 - `start_date_time` (String) The date and time when the user started as part of the organization.
-- `status` (String) The status of the user.
-- `type` (String) The resource type.
+- `status` (String) The user's status: `NEW`, `RELEASED`, `ACTIVE`, `DEACTIVATED`, `LOCKED` or `LOCKED_FOR_SHARED_IPAD`.
+- `type` (String) The resource type. Always `users`.
 - `updated_date_time` (String) The date and time that the user was last updated.
 
 <a id="nestedatt--users--phone_numbers"></a>
@@ -71,7 +76,7 @@ Read-Only:
 Read-Only:
 
 - `phone_number` (String) The phone number.
-- `type` (String) The phone number type.
+- `type` (String) The phone number type: `WORK`, `HOME` or `MOBILE`.
 
 
 <a id="nestedatt--users--role_ou_list"></a>
@@ -79,5 +84,5 @@ Read-Only:
 
 Read-Only:
 
-- `ou_id` (String) The organizational unit ID.
-- `role_name` (String) The role name.
+- `ou_id` (String) The ID of the organizational unit the role applies to (an `axm_organizational_unit` ID).
+- `role_name` (String) The role's name as Apple Business shows it, such as Administrator or Staff. Custom roles appear under the name they were given.

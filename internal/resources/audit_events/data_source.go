@@ -73,74 +73,74 @@ func (d *AuditEventsDataSource) Metadata(ctx context.Context, req datasource.Met
 
 func (d *AuditEventsDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches audit events that match the provided criteria.",
+		Description: "Fetches the audit events in a time window, optionally narrowed to one actor, one subject or one event type. The data source reads every page Apple returns, so a busy window can be large. Apple does not record everything here: in testing there were no events for creating, changing or deleting MDM servers, for downloading MDM server tokens, or for creating or renaming organizational units, so the audit log cannot be used to alert on those. Event timestamps were checked to be true UTC. An API account whose role does not include audit events gets a 403 error. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Identifier for this data source.",
+				Description: "A hash of the arguments, so the same arguments always give the same ID.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"start_timestamp": schema.StringAttribute{
 				Required:    true,
-				Description: "ISO8601 start timestamp for the query range (UTC).",
+				Description: "The start of the time window, an ISO 8601 timestamp such as `2026-03-01T00:00:00Z`. Apple does not document whether the window includes its bounds.",
 			},
 			"end_timestamp": schema.StringAttribute{
 				Required:    true,
-				Description: "ISO8601 end timestamp for the query range (UTC).",
+				Description: "The end of the time window, an ISO 8601 timestamp such as `2026-03-02T00:00:00Z`. Apple does not document whether the window includes its bounds.",
 			},
 			"actor_id": schema.StringAttribute{
 				Optional:    true,
-				Description: "Unique identifier of the actor to filter by.",
+				Description: "Only return events performed by the actor with this ID. Apple accepts one actor per query.",
 			},
 			"subject_id": schema.StringAttribute{
 				Optional:    true,
-				Description: "Unique identifier of the subject to filter by.",
+				Description: "Only return events that affected the subject with this ID. Apple accepts one subject per query.",
 			},
 			"event_type": schema.StringAttribute{
 				Optional:    true,
-				Description: "The type of event to filter by.",
+				Description: "Only return events of this type, one of Apple's [AuditEventType](https://developer.apple.com/documentation/applebusinessapi/auditeventtype) values such as `DEVICE_ASSIGNED_TO_SERVER`. Apple accepts one type per query.",
 			},
 			"limit": schema.Int64Attribute{
 				Optional:    true,
-				Description: "Maximum number of events to request per page.",
+				Description: "How many events to request per page, up to Apple's maximum of 1000, which is the default. The data source still reads every page, so this does not limit how many events are returned.",
 			},
 			"fields": schema.ListAttribute{
 				Optional:    true,
 				ElementType: types.StringType,
-				Description: "Fields to include in the response.",
+				Description: "The attributes to ask Apple for, sent as `fields[auditEvents]`. Use Apple's camelCase names, such as `eventDateTime` and `actorName`, not the attribute names of this data source. Attributes left out are null.",
 			},
 			"cursor": schema.StringAttribute{
 				Optional:    true,
-				Description: "Pagination cursor for the first page.",
+				Description: "A page cursor from Apple to start from instead of the first page. The data source then reads every page after it. Rarely needed.",
 			},
 			"events": schema.ListNestedAttribute{
 				Computed:    true,
-				Description: "List of audit events.",
+				Description: "The matching audit events, in the order Apple returns them.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
 							Computed:    true,
-							Description: "The opaque resource ID that uniquely identifies the resource.",
+							Description: "The audit event's ID, assigned by Apple.",
 						},
 						"type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The resource type.",
+							Description: "The resource type. Always `auditEvents`.",
 						},
 						"event_date_time": schema.StringAttribute{
 							Computed:    true,
-							Description: "Timestamp when the event occurred (ISO8601 format, UTC).",
+							Description: "When the event happened, an ISO 8601 timestamp in UTC.",
 						},
 						"event_type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The type of event that occurred.",
+							Description: "The event type, one of Apple's [AuditEventType](https://developer.apple.com/documentation/applebusinessapi/auditeventtype) values.",
 						},
 						"category": schema.StringAttribute{
 							Computed:    true,
-							Description: "The category of the event.",
+							Description: "The event's category: `ORGANIZATION`, `ACCOUNT_ACTIVITY`, `DEVICE_INVENTORY`, `PURCHASING`, `DEVICE_MANAGEMENT`, `WEBHOOK_ACTIVITY` or `ACCESS_MANAGEMENT`.",
 						},
 						"actor_type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The type of entity that performed the action.",
+							Description: "What performed the action: `USER`, `API_USER` (an API account) or `SYSTEM`.",
 						},
 						"actor_id": schema.StringAttribute{
 							Computed:    true,
@@ -152,7 +152,7 @@ func (d *AuditEventsDataSource) Schema(ctx context.Context, req datasource.Schem
 						},
 						"subject_type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The type of entity that was affected.",
+							Description: "What the action affected: `ORGANIZATION`, `USER`, `LOCATION`, `DEVICE`, `COLLECTION`, `DEVICE_MANAGEMENT_SETTING`, `SUBSCRIPTION`, `DOMAIN`, `API_USER`, `WEBHOOK`, `ROLE`, `IDP` or `INVITATION`.",
 						},
 						"subject_id": schema.StringAttribute{
 							Computed:    true,
@@ -164,7 +164,7 @@ func (d *AuditEventsDataSource) Schema(ctx context.Context, req datasource.Schem
 						},
 						"outcome": schema.StringAttribute{
 							Computed:    true,
-							Description: "The result of the action.",
+							Description: "The result of the action: `SUCCESS` or `FAILURE`.",
 						},
 						"group_id": schema.StringAttribute{
 							Computed:    true,
@@ -172,11 +172,11 @@ func (d *AuditEventsDataSource) Schema(ctx context.Context, req datasource.Schem
 						},
 						"event_data_property_key": schema.StringAttribute{
 							Computed:    true,
-							Description: "Property key for event-specific data.",
+							Description: "The name of the attribute in which Apple returns this event's details, such as `eventDataApiAccountCreatedWithKey`. The details themselves are in `event_data_json`.",
 						},
 						"event_data_json": schema.StringAttribute{
 							Computed:    true,
-							Description: "JSON payload for event-specific data.",
+							Description: "The event's details as a JSON object: every attribute Apple returned besides the ones above, keyed by Apple's attribute name, so the details are under the key named by `event_data_property_key`, for example `{\"eventDataApiAccountCreatedWithKey\":{...}}`.",
 						},
 					},
 				},

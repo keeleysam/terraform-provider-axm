@@ -55,25 +55,25 @@ func (d *PackagesDataSource) Metadata(ctx context.Context, req datasource.Metada
 
 func (d *PackagesDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches the list of packages from Apple Business Manager.",
+		Description: "Lists the packages (installer packages that blueprints can deploy) in Apple Business. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Identifier for this data source.",
+				Description: "A fixed value for this data source, the same on every read.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"packages": schema.ListNestedAttribute{
-				Description: "List of packages.",
+				Description: "The packages, in the order Apple returns them.",
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
 							Computed:    true,
-							Description: "The package ID.",
+							Description: "The package's ID, assigned by Apple.",
 						},
 						"type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The resource type.",
+							Description: "The resource type. Always `packages`.",
 						},
 						"name": schema.StringAttribute{
 							Computed:    true,
@@ -85,12 +85,12 @@ func (d *PackagesDataSource) Schema(ctx context.Context, req datasource.SchemaRe
 						},
 						"hash": schema.StringAttribute{
 							Computed:    true,
-							Description: "The hex string hash of the package file.",
+							Description: "The hash of the package file as a hex string. Apple does not name the hash algorithm.",
 						},
 						"bundle_ids": schema.ListAttribute{
 							ElementType: types.StringType,
 							Computed:    true,
-							Description: "Bundle IDs in the package.",
+							Description: "The bundle identifiers of the apps in the package.",
 						},
 						"description": schema.StringAttribute{
 							Computed:    true,
@@ -102,11 +102,11 @@ func (d *PackagesDataSource) Schema(ctx context.Context, req datasource.SchemaRe
 						},
 						"created_date_time": schema.StringAttribute{
 							Computed:    true,
-							Description: "The created date and time.",
+							Description: "When the package was created.",
 						},
 						"updated_date_time": schema.StringAttribute{
 							Computed:    true,
-							Description: "The updated date and time.",
+							Description: "When the package was last updated.",
 						},
 					},
 				},

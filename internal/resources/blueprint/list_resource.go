@@ -50,19 +50,19 @@ func (r *BlueprintListResource) Configure(ctx context.Context, req resource.Conf
 
 func (r *BlueprintListResource) ListResourceConfigSchema(ctx context.Context, req list.ListResourceSchemaRequest, resp *list.ListResourceSchemaResponse) {
 	resp.Schema = listschema.Schema{
-		Description: "Searches for Apple Business Manager Blueprints.",
+		Description: "Finds blueprints in Apple Business, to import them as `axm_blueprint` resources with `terraform query` (Terraform 1.14 or later). Each result is shown under the blueprint's name and identified by its ID. The filters are applied by the provider after Apple returns every blueprint. Each result includes every relationship set (`app_ids`, `configuration_ids`, `package_ids`, `org_device_ids`, `user_ids`, `user_group_ids`), so configuration generated from it (`terraform query -generate-config-out`) lists all six, and applying that configuration unchanged makes Terraform manage all of them: members not listed are then removed, including ones added in Apple Business later. Delete the sets you want left alone from the generated configuration before applying. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]listschema.Attribute{
 			"name": listschema.StringAttribute{
 				Optional:    true,
-				Description: "Filters results by a case-insensitive exact Blueprint name.",
+				Description: "Only blueprints with this name (case-insensitive).",
 			},
 			"name_contains": listschema.StringAttribute{
 				Optional:    true,
-				Description: "Filters results by a case-insensitive substring match on the Blueprint name.",
+				Description: "Only blueprints whose name contains this text (case-insensitive).",
 			},
 			"status": listschema.StringAttribute{
 				Optional:    true,
-				Description: "Filters results by a case-insensitive Blueprint status.",
+				Description: "Only blueprints with this status (case-insensitive): `ACTIVE` or `TO_BE_DELETED`.",
 			},
 		},
 	}

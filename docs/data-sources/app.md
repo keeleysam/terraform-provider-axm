@@ -3,22 +3,27 @@
 page_title: "axm_app Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches information about a specific app from Apple Business Manager.
+  Fetches one app the organization has acquired, by its App Store ID. This is not a license inventory: Apple returns no license counts and no locations. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_app (Data Source)
 
-Fetches information about a specific app from Apple Business Manager.
+Fetches one app the organization has acquired, by its App Store ID. This is not a license inventory: Apple returns no license counts and no locations. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
-data "axm_app" "example" {
-  id = "361309726"
+# Xcode, by its App Store ID.
+data "axm_app" "xcode" {
+  id = "497799835"
 }
 
-output "example_app" {
-  value = data.axm_app.example
+output "xcode" {
+  value = {
+    name         = data.axm_app.xcode.name
+    bundle_id    = data.axm_app.xcode.bundle_id
+    supported_os = data.axm_app.xcode.supported_os
+  }
 }
 ```
 
@@ -27,7 +32,7 @@ output "example_app" {
 
 ### Required
 
-- `id` (String) The app ID.
+- `id` (String) The app's App Store ID, for example 497799835 for Xcode.
 
 ### Optional
 
@@ -37,11 +42,11 @@ output "example_app" {
 
 - `app_store_url` (String) The App Store URL.
 - `bundle_id` (String) The app bundle identifier.
-- `is_custom_app` (Boolean) Indicates whether this is a custom B2B app.
+- `is_custom_app` (Boolean) Whether this is a custom (B2B) app made for the organization.
 - `name` (String) The app name.
-- `supported_os` (List of String) Supported operating systems.
-- `type` (String) The resource type.
-- `version` (String) The app version.
+- `supported_os` (List of String) The operating systems the app supports: any of `SUPPORTED_OS_IOS`, `SUPPORTED_OS_IPADOS`, `SUPPORTED_OS_MACOS`, `SUPPORTED_OS_TVOS`, `SUPPORTED_OS_WATCHOS`, `SUPPORTED_OS_VISIONOS` and `SUPPORTED_OS_UNSPECIFIED`.
+- `type` (String) The resource type. Always `apps`.
+- `version` (String) The app's current version.
 - `website_url` (String) The app website URL.
 
 <a id="nestedatt--timeouts"></a>
@@ -49,4 +54,4 @@ output "example_app" {
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.

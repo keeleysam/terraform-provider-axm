@@ -62,7 +62,7 @@ func (d *MdmServersDataSource) Schema(ctx context.Context, req datasource.Schema
 				Description: "Always `mdm_servers`.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"servers": schema.ListNestedAttribute{
 				Description: "The MDM servers, in the order Apple returns them.",
 				Computed:    true,

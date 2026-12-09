@@ -3,22 +3,25 @@
 page_title: "axm_user Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches information about a specific user from Apple Business Manager.
+  Fetches one user in Apple Business by ID. Use axm_users to find a user's ID. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_user (Data Source)
 
-Fetches information about a specific user from Apple Business Manager.
+Fetches one user in Apple Business by ID. Use `axm_users` to find a user's ID. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
+# Look up a user's ID by Managed Apple Account, then read the user.
+data "axm_users" "all" {}
+
 data "axm_user" "example" {
-  id = "1234567890"
+  id = one([for user in data.axm_users.all.users : user.id if user.managed_apple_account == "jane.appleseed@example.com"])
 }
 
-output "example_user" {
-  value = data.axm_user.example
+output "example_user_roles" {
+  value = [for role in data.axm_user.example.role_ou_list : "${role.role_name} in ${role.ou_id}"]
 }
 ```
 
@@ -27,7 +30,7 @@ output "example_user" {
 
 ### Required
 
-- `id` (String) The user ID.
+- `id` (String) The user's ID, assigned by Apple.
 
 ### Optional
 
@@ -45,13 +48,13 @@ output "example_user" {
 - `is_external_user` (Boolean) Indicates if the user is an external user invited to the organization.
 - `job_title` (String) The job title the user holds in the organization.
 - `last_name` (String) The user's last name.
-- `managed_apple_account` (String) The Apple Account of the user registered in the system.
+- `managed_apple_account` (String) The user's Managed Apple Account, an email address.
 - `middle_name` (String) The user's middle name.
 - `phone_numbers` (Attributes List) Phone numbers for the user. (see [below for nested schema](#nestedatt--phone_numbers))
-- `role_ou_list` (Attributes List) A list of role-organizational unit mappings for the user. (see [below for nested schema](#nestedatt--role_ou_list))
+- `role_ou_list` (Attributes List) The user's roles, each in one organizational unit. (see [below for nested schema](#nestedatt--role_ou_list))
 - `start_date_time` (String) The date and time when the user started as part of the organization.
-- `status` (String) The status of the user.
-- `type` (String) The resource type.
+- `status` (String) The user's status: `NEW`, `RELEASED`, `ACTIVE`, `DEACTIVATED`, `LOCKED` or `LOCKED_FOR_SHARED_IPAD`.
+- `type` (String) The resource type. Always `users`.
 - `updated_date_time` (String) The date and time that the user was last updated.
 
 <a id="nestedatt--timeouts"></a>
@@ -59,7 +62,7 @@ output "example_user" {
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.
 
 
 <a id="nestedatt--phone_numbers"></a>
@@ -68,7 +71,7 @@ Optional:
 Read-Only:
 
 - `phone_number` (String) The phone number.
-- `type` (String) The phone number type.
+- `type` (String) The phone number type: `WORK`, `HOME` or `MOBILE`.
 
 
 <a id="nestedatt--role_ou_list"></a>
@@ -76,5 +79,5 @@ Read-Only:
 
 Read-Only:
 
-- `ou_id` (String) The organizational unit ID.
-- `role_name` (String) The role name.
+- `ou_id` (String) The ID of the organizational unit the role applies to (an `axm_organizational_unit` ID).
+- `role_name` (String) The role's name as Apple Business shows it, such as Administrator or Staff. Custom roles appear under the name they were given.

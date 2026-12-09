@@ -76,25 +76,25 @@ func (d *UsersDataSource) Metadata(ctx context.Context, req datasource.MetadataR
 
 func (d *UsersDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches the list of users from Apple Business Manager.",
+		Description: "Lists the users in Apple Business. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Identifier for this data source.",
+				Description: "A fixed value for this data source, the same on every read.",
 				Computed:    true,
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": common.DataSourceTimeouts(ctx),
 			"users": schema.ListNestedAttribute{
-				Description: "List of users.",
+				Description: "The users, in the order Apple returns them.",
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
 							Computed:    true,
-							Description: "The user ID.",
+							Description: "The user's ID, assigned by Apple.",
 						},
 						"type": schema.StringAttribute{
 							Computed:    true,
-							Description: "The resource type.",
+							Description: "The resource type. Always `users`.",
 						},
 						"first_name": schema.StringAttribute{
 							Computed:    true,
@@ -110,11 +110,11 @@ func (d *UsersDataSource) Schema(ctx context.Context, req datasource.SchemaReque
 						},
 						"status": schema.StringAttribute{
 							Computed:    true,
-							Description: "The status of the user.",
+							Description: "The user's status: `NEW`, `RELEASED`, `ACTIVE`, `DEACTIVATED`, `LOCKED` or `LOCKED_FOR_SHARED_IPAD`.",
 						},
 						"managed_apple_account": schema.StringAttribute{
 							Computed:    true,
-							Description: "The Apple Account of the user registered in the system.",
+							Description: "The user's Managed Apple Account, an email address.",
 						},
 						"is_external_user": schema.BoolAttribute{
 							Computed:    true,
@@ -122,16 +122,16 @@ func (d *UsersDataSource) Schema(ctx context.Context, req datasource.SchemaReque
 						},
 						"role_ou_list": schema.ListNestedAttribute{
 							Computed:    true,
-							Description: "A list of role-organizational unit mappings for the user.",
+							Description: "The user's roles, each in one organizational unit.",
 							NestedObject: schema.NestedAttributeObject{
 								Attributes: map[string]schema.Attribute{
 									"role_name": schema.StringAttribute{
 										Computed:    true,
-										Description: "The role name.",
+										Description: "The role's name as Apple Business shows it, such as Administrator or Staff. Custom roles appear under the name they were given.",
 									},
 									"ou_id": schema.StringAttribute{
 										Computed:    true,
-										Description: "The organizational unit ID.",
+										Description: "The ID of the organizational unit the role applies to (an `axm_organizational_unit` ID).",
 									},
 								},
 							},
@@ -183,7 +183,7 @@ func (d *UsersDataSource) Schema(ctx context.Context, req datasource.SchemaReque
 									},
 									"type": schema.StringAttribute{
 										Computed:    true,
-										Description: "The phone number type.",
+										Description: "The phone number type: `WORK`, `HOME` or `MOBILE`.",
 									},
 								},
 							},

@@ -3,22 +3,31 @@
 page_title: "axm_webhook Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches information about a specific Apple Business Manager webhook. The webhook secret is never returned by Apple.
+  Fetches one webhook in Apple Business by ID. Apple never returns the webhook secret. Requires scope = "business.api" (Apple Business only).
 ---
 
 # axm_webhook (Data Source)
 
-Fetches information about a specific Apple Business Manager webhook. The webhook secret is never returned by Apple.
+Fetches one webhook in Apple Business by ID. Apple never returns the webhook secret. Requires `scope = "business.api"` (Apple Business only).
 
 ## Example Usage
 
 ```terraform
+variable "webhook_id" {
+  type        = string
+  description = "The webhook's ID, for example from axm_webhooks."
+}
+
 data "axm_webhook" "example" {
-  id = "webhook-12345"
+  id = var.webhook_id
 }
 
 output "webhook" {
-  value = data.axm_webhook.example
+  value = {
+    url         = data.axm_webhook.example.url
+    enabled     = data.axm_webhook.example.enabled
+    event_types = data.axm_webhook.example.event_types
+  }
 }
 ```
 
@@ -27,7 +36,7 @@ output "webhook" {
 
 ### Required
 
-- `id` (String) The webhook ID.
+- `id` (String) The webhook's ID, assigned by Apple.
 
 ### Optional
 
@@ -37,7 +46,7 @@ output "webhook" {
 
 - `created_date_time` (String) The date and time the webhook was created.
 - `enabled` (Boolean) Whether the webhook is enabled.
-- `event_types` (List of String) The event types to which the webhook subscribes.
+- `event_types` (List of String) The event types the webhook subscribes to: any of `ORG_DEVICE_ATTRIBUTE_CHANGED`, `ORG_DEVICE_ATTRIBUTE_MIGRATION_DETAILS_CHANGED`, `ORG_DEVICE_RELATIONSHIP_ASSIGNED_SERVER_CHANGED` and `ORG_DEVICE_RELATIONSHIP_WARRANTY_CHANGED`. The order is not significant.
 - `name` (String) The name of the webhook.
 - `updated_date_time` (String) The date and time the webhook was last updated.
 - `url` (String) The URL that receives webhook notifications.
@@ -47,4 +56,4 @@ output "webhook" {
 
 Optional:
 
-- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `read` (String) How long to wait for the read, including every request it makes to Apple, as a duration such as "30s" or "2h45m". Defaults to 10 minutes.
