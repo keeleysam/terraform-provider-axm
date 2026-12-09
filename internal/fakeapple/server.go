@@ -95,7 +95,9 @@ type Server struct {
 	redeliveries      []string
 	redeliveryOutcome RedeliveryOutcome
 
-	commandExecutions map[string]*commandExecution
+	commandExecutions     map[string]*commandExecution
+	commandExecutionOrder []string
+	commandOutcomes       map[string]commandOutcome
 }
 
 // route is one handler registration. Patterns use net/http.ServeMux syntax ("GET /v1/mdmServers/{id}"). Routes under /v1/ require a bearer token from the fake's token endpoint; public routes (the token endpoint, signed download URLs) do not.
@@ -123,6 +125,7 @@ func New(t testing.TB) *Server {
 		webhookPings:      map[string]int{},
 		redeliveryOutcome: RedeliveryOutcome{DeliveryState: "SUCCEEDED", HTTPStatusCode: http.StatusOK, ResponseBody: "OK"},
 		commandExecutions: map[string]*commandExecution{},
+		commandOutcomes:   map[string]commandOutcome{},
 		activityOutcome:   "COMPLETED_WITH_SUCCESS",
 	}
 

@@ -933,3 +933,88 @@ func TestFakeWebhookPingAndRedelivery(t *testing.T) {
 		t.Errorf("unknown delivery: expected ENTITY_ERROR.RELATIONSHIP.INVALID, got %v", err)
 	}
 }
+
+func TestFakeMdmCommandExecution(t *testing.T) {
+	s := fakeapple.New(t)
+	c := newClient(t, s)
+	ctx := context.Background()
+	s.AddMdmDevice(fakeapple.MdmDevice{SerialNumber: "A1", ProductFamily: "PRODUCT_FAMILY_IPHONE"})
+	s.AddMdmDevice(fakeapple.MdmDevice{SerialNumber: "B2", ProductFamily: "PRODUCT_FAMILY_IPHONE"})
+	s.SetCommandOutcome("B2", "Error", fakeapple.CommandError{Description: "The device is not supervised.", Code: 12064, Domain: "MCMDMErrorDomain"})
+
+	created, err := c.CreateMdmCommandExecution(ctx, client.MdmCommandExecutionRequest{
+		CommandType: client.MdmCommandEnableLostMode, Channel: "DEVICE", SerialNumbers: []string{"A1", "B2", "NOTMANAGED"},
+		Params: map[string]any{"message": "Lost", "footnote": "Reward"},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	a := created.Attributes
+	if a.CommandType != client.MdmCommandEnableLostMode || a.Channel != "DEVICE" || a.DevicesAccepted == nil || *a.DevicesAccepted != 2 || a.DevicesRejected == nil || *a.DevicesRejected != 1 || a.StatusSummary != nil || a.PerDeviceStatus != nil {
+		t.Fatalf("a device that is not on Apple's built-in management is rejected; unexpected create response: %#v", a)
+	}
+	got := s.CommandExecutions()
+	if len(got) != 1 || got[0].ID != created.ID || got[0].CommandType != "ENABLE_LOST_MODE" || !slices.Equal(got[0].SerialNumbers, []string{"A1", "B2", "NOTMANAGED"}) || got[0].Params["message"] != "Lost" || got[0].Params["footnote"] != "Reward" {
+		t.Errorf("unexpected recorded executions: %#v", got)
+	}
+
+	first, err := c.GetMdmCommandExecution(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Attributes.PerDeviceStatus) != 2 || first.Attributes.PerDeviceStatus[0].Status != "Pending" || first.Attributes.PerDeviceStatus[1].Status != "Pending" || first.Attributes.StatusSummary.Pending != 2 {
+		t.Errorf("expected both accepted devices pending on the first poll: %#v", first.Attributes)
+	}
+	second, err := c.GetMdmCommandExecution(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devices := second.Attributes.PerDeviceStatus
+	if len(devices) != 2 || devices[0].Status != "Acknowledged" || devices[0].RespondedAtDateTime == "" || devices[1].Status != "Error" || len(devices[1].ErrorChain) != 1 || devices[1].ErrorChain[0].ErrorCode != 12064 {
+		t.Errorf("expected A1 acknowledged and B2 failed on the second poll: %#v", devices)
+	}
+
+	s.SetCommandOutcome("A1", "Pending")
+	stuck, err := c.CreateMdmCommandExecution(ctx, client.MdmCommandExecutionRequest{CommandType: client.MdmCommandPlayLostModeSound, Channel: "DEVICE", SerialNumbers: []string{"A1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		e, err := c.GetMdmCommandExecution(ctx, stuck.ID)
+		if err != nil || e.Attributes.PerDeviceStatus[0].Status != "Pending" {
+			t.Fatalf("a device set to Pending never answers: %#v, %v", e, err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name string
+		req  client.MdmCommandExecutionRequest
+		code string
+	}{
+		{"lost mode without message or phone", client.MdmCommandExecutionRequest{CommandType: client.MdmCommandEnableLostMode, Channel: "DEVICE", SerialNumbers: []string{"A1"}, Params: map[string]any{"footnote": "x"}}, "ENTITY_ERROR.ATTRIBUTE.REQUIRED"},
+		{"parameter for another command", client.MdmCommandExecutionRequest{CommandType: client.MdmCommandEraseDevice, Channel: "DEVICE", SerialNumbers: []string{"A1"}, Params: map[string]any{"message": "x"}}, "ENTITY_ERROR.ATTRIBUTE.INVALID"},
+		{"unknown command type", client.MdmCommandExecutionRequest{CommandType: "REBOOT", Channel: "DEVICE", SerialNumbers: []string{"A1"}}, "ENTITY_ERROR.ATTRIBUTE.INVALID"},
+		{"undocumented channel", client.MdmCommandExecutionRequest{CommandType: client.MdmCommandPlayLostModeSound, Channel: "USER", SerialNumbers: []string{"A1"}}, "ENTITY_ERROR.ATTRIBUTE.INVALID"},
+		{"missing channel", client.MdmCommandExecutionRequest{CommandType: client.MdmCommandPlayLostModeSound, SerialNumbers: []string{"A1"}}, "ENTITY_ERROR.ATTRIBUTE.REQUIRED"},
+	} {
+		if _, err := c.CreateMdmCommandExecution(ctx, tc.req); apiError(t, err).Code != tc.code {
+			t.Errorf("%s: expected %s, got %v", tc.name, tc.code, err)
+		}
+	}
+
+	targets := make([]string, 101)
+	for i := range targets {
+		targets[i] = `{"serialNumber":"A1"}`
+	}
+	req, _ := http.NewRequest(http.MethodPost, s.URL+"/v1/mdmCommandExecutions", strings.NewReader(`{"data":{"type":"mdmCommandExecutions","attributes":{"commandType":"PLAY_LOST_MODE_SOUND","channel":"DEVICE","targets":[`+strings.Join(targets, ",")+`]}}}`))
+	req.Header.Set("Authorization", "Bearer "+bearer(t, s))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusConflict || !strings.Contains(string(body), "ENTITY_ERROR.ATTRIBUTE.INVALID") {
+		t.Errorf("101 targets: expected 409 ENTITY_ERROR.ATTRIBUTE.INVALID, got %d %s", resp.StatusCode, body)
+	}
+}

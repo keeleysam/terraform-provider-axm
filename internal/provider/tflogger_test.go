@@ -126,3 +126,20 @@ func TestLogResponseTruncatesAfterRedaction(t *testing.T) {
 		t.Errorf("response_body should be a string: %#v", line["response_body"])
 	}
 }
+
+func TestLogRequestRedactsCommandPasswords(t *testing.T) {
+	body := []byte(`{"data":{"type":"mdmCommandExecutions","attributes":{"commandType":"SET_FIRMWARE_PASSWORD","channel":"DEVICE","targets":[{"serialNumber":"C02XK0AAJGH5"}],"commandParam":{"newPassword":"new-secret-1","currentPassword":"old-secret-2","password":"other-secret-3"}}}}`)
+
+	out := captureLogs(t, func(ctx context.Context) {
+		NewTerraformLogger().LogRequest(ctx, http.MethodPost, "https://api-business.apple.com/v1/mdmCommandExecutions", body)
+	})
+
+	for _, secret := range []string{"new-secret-1", "old-secret-2", "other-secret-3"} {
+		if strings.Contains(out, secret) {
+			t.Errorf("log output leaked a command password: %s", out)
+		}
+	}
+	if !strings.Contains(out, "C02XK0AAJGH5") || !strings.Contains(out, "SET_FIRMWARE_PASSWORD") {
+		t.Errorf("expected the serial number and command type to stay in the log: %s", out)
+	}
+}

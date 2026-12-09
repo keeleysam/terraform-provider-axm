@@ -22,6 +22,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	mdmcommandexecutionaction "github.com/neilmartin83/terraform-provider-axm/internal/actions/mdm_command_execution"
 	"github.com/neilmartin83/terraform-provider-axm/internal/actions/webhook_ping"
 	"github.com/neilmartin83/terraform-provider-axm/internal/actions/webhook_redelivery"
 	"github.com/neilmartin83/terraform-provider-axm/internal/client"
@@ -347,6 +348,7 @@ func (p *AxmProvider) ListResources(ctx context.Context) []func() list.ListResou
 
 func (p *AxmProvider) Actions(ctx context.Context) []func() action.Action {
 	return []func() action.Action{
+		mdmcommandexecutionaction.NewMdmCommandExecutionAction,
 		webhook_ping.NewWebhookPingAction,
 		webhook_redelivery.NewWebhookRedeliveryAction,
 	}

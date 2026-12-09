@@ -1,0 +1,58 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Before sending a command
+
+- **Only devices on Apple's built-in device management.** Apple sends these commands only to devices enrolled in Apple Business's built-in device management. Serial numbers of other devices, including devices managed by a third-party MDM server, are rejected and fail the action.
+- **No confirmation step.** The action sends the command to whatever serial numbers its configuration produces, whether they are typed in or come from a data source or any other expression. Check the list before sending: `terraform plan -invoke=action.axm_mdm_command_execution.<name>` shows the command type and every serial number (passwords show as `(write-only attribute)`), and `terraform apply -invoke=...` shows the same and asks for approval unless you pass `-auto-approve`.
+- **`action_trigger` fires during ordinary applies.** An `action_trigger` in a resource's `lifecycle` block runs the action in a normal `terraform apply` whenever its events happen (`after_create`, `after_update` and so on), including when the resource is replaced or someone's unrelated change touches it. Attached to a destructive command type, that is an erase or a lock-out during a routine apply. Invoke destructive command types only with `-invoke`.
+- **Commands stay queued.** A device that is offline runs the command when it next checks in. If the timeout passes first the action fails, but Apple keeps the command queued, and this API offers no way to cancel it. Look up the outcome later with the `axm_mdm_command_execution` data source.
+- **Passwords are write-only.** `new_password`, `current_password` and `password` accept ephemeral values (an ephemeral variable or an ephemeral resource) and never appear in plans, state or the provider's logs. A literal value or an ordinary variable is still written into a saved plan file (`terraform plan -out`), so pass passwords as ephemeral values.
+
+## Example Usage
+
+{{ tffile "examples/actions/axm_mdm_command_execution/action.tf" }}
+
+## Destructive command types
+
+`ERASE_DEVICE`, `CLEAR_PASSCODE`, `SET_RECOVERY_LOCK` and `SET_FIRMWARE_PASSWORD` cannot be undone or can lock people out of devices. For each of them:
+
+- List the serial numbers explicitly. When they come from a data source, filter `axm_org_devices` by `serial_number` (and, for extra safety, by `product_family`) so the result can only be a subset of your list; never feed a destructive command from a broad filter such as a product family or an OS version alone.
+- Keep the action out of `action_trigger` and invoke it on demand.
+- Review the serial numbers with `terraform plan -invoke` and run `terraform apply -invoke` without `-auto-approve`.
+
+### `ERASE_DEVICE`
+
+!> **Warning:** Erases all content and settings on every listed device. **This cannot be undone:** anything on the device that is not backed up elsewhere is gone. The device restarts into Setup Assistant. `preserve_data_plan` keeps its cellular data plan, and `disallow_proximity_setup` stops the erased device from being set up by proximity. Apple refuses the command for devices with the `BYOD` enrollment type and while an erase is already pending.
+
+This worked example scopes the erase to an explicit list, narrowed by `axm_org_devices`. A serial number that is mistyped, belongs to another product family or has left the organization drops out rather than widening the command, and if nothing is left the action refuses to run (it needs at least one serial number).
+
+{{ tffile "examples/actions/axm_mdm_command_execution/erase_device.tf" }}
+
+### `CLEAR_PASSCODE`
+
+!> **Warning:** Removes the passcode from a supervised iPhone or iPad. Until a passcode is set again on the device (by its user, or because a passcode policy requires one), anyone holding it can unlock it and reach its data. **The action cannot restore the old passcode.** The device needs a passcode and an escrowed unlock token and must not be in Lost Mode, and Apple refuses the command for devices with the `BYOD` enrollment type. For a lost device, use `ENABLE_LOST_MODE` instead. Send it to one device at a time.
+
+{{ tffile "examples/actions/axm_mdm_command_execution/clear_passcode.tf" }}
+
+### `SET_RECOVERY_LOCK`
+
+~> **Warning:** Sets or changes the recovery lock password on a Mac with Apple silicon. Starting that Mac in recoveryOS then requires the password. **It can be changed later only with another `SET_RECOVERY_LOCK` that supplies it as `current_password`, and Terraform keeps no copy.** Store the password (for example in a secrets manager you read through an ephemeral resource) before sending it; if it is lost, recoveryOS on those Macs stays behind a password nobody knows.
+
+{{ tffile "examples/actions/axm_mdm_command_execution/set_recovery_lock.tf" }}
+
+### `SET_FIRMWARE_PASSWORD`
+
+!> **Warning:** Sets or changes the firmware password on an Intel-based Mac. Starting that Mac from any other disk or in recovery then requires the password. **Changing or removing it later needs the current password, and Terraform keeps no copy;** Apple's support guidance for a forgotten firmware password is an in-person service appointment. Store the password before sending it. Apple documents both `new_password` ("the new password to set") and `password` ("a password value") for this command; the action requires `new_password` and passes `password` through when set.
+
+{{ tffile "examples/actions/axm_mdm_command_execution/set_firmware_password.tf" }}
+
+{{ .SchemaMarkdown | trimspace }}

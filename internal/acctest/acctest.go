@@ -8,17 +8,16 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 
 	"github.com/neilmartin83/terraform-provider-axm/internal/fakeapple"
 	"github.com/neilmartin83/terraform-provider-axm/internal/provider"
 )
 
-// ProviderFactories serves the provider under the name "axm" for terraform-plugin-testing's ProtoV6ProviderFactories. Every call builds a fresh provider instance.
+// ProviderFactories serves the provider under the name "axm" for terraform-plugin-testing's ProtoV6ProviderFactories, through provider.NewProtocol6 like main does. Every call builds a fresh provider instance.
 var ProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
 	"axm": func() (tfprotov6.ProviderServer, error) {
-		return providerserver.NewProtocol6WithError(provider.New("test")())()
+		return provider.NewProtocol6("test")(), nil
 	},
 }
 
