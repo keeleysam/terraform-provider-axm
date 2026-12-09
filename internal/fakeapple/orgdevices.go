@@ -16,6 +16,7 @@ type orgDevice struct {
 	productFamily   string
 	added           string
 	updated         string
+	released        string
 	assignedServer  string
 	migration       MdmMigration
 	migrationSource string
@@ -146,6 +147,41 @@ func (s *Server) SetOrgDeviceAddedToOrg(serial, added string) {
 	d.updated = now()
 }
 
+// Released reports whether a device has been released from the organization, by a RELEASE_DEVICES activity or SetReleased.
+func (s *Server) Released(serial string) bool {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mustOrgDevice(serial).released != ""
+}
+
+// SetReleased releases a device from the organization without an activity, as if done in the portal.
+func (s *Server) SetReleased(serial string) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.release(s.mustOrgDevice(serial), now())
+}
+
+/*
+release takes a device out of the organization the way Apple's RELEASE_DEVICES documentation describes: device enrollment assignments are removed (the device is unassigned and any migration ends), it is unenrolled from the built-in device management service and it is removed from every blueprint.
+
+Apple's docs say releasedFromOrgDateTime is null until the device is released and that only querying a single device supports it, so the fake keeps a released device readable by serial number with the date set, and leaves it out of the list. Apple does not document either more precisely; this is the fake's reading.
+*/
+func (s *Server) release(d *orgDevice, at string) {
+	d.released = at
+	d.updated = at
+	d.assignedServer = ""
+	d.endMigration()
+	delete(s.mdmDevices, d.serial)
+	s.mdmDeviceOrder = slices.DeleteFunc(s.mdmDeviceOrder, func(serial string) bool { return serial == d.serial })
+	for _, b := range s.blueprints {
+		if members, ok := b.Relationships["orgDevices"]; ok {
+			b.Relationships["orgDevices"] = slices.DeleteFunc(members, func(serial string) bool { return serial == d.serial })
+		}
+	}
+}
+
 func (s *Server) mustOrgDevice(serial string) *orgDevice {
 	s.t.Helper()
 	d, ok := s.orgDevices[serial]
@@ -163,7 +199,7 @@ func (s *Server) orgDeviceResource(d *orgDevice) map[string]any {
 		"attributes": map[string]any{
 			"serialNumber":                 d.serial,
 			"addedToOrgDateTime":           d.added,
-			"releasedFromOrgDateTime":      nil,
+			"releasedFromOrgDateTime":      nullable(d.released),
 			"updatedDateTime":              d.updated,
 			"deviceModel":                  d.productFamily,
 			"productFamily":                d.productFamily,
@@ -285,7 +321,7 @@ func (s *Server) listOrgDevices(w http.ResponseWriter, r *http.Request) {
 	}
 	var devices []*orgDevice
 	for _, serial := range s.orgDeviceOrder {
-		if d := s.orgDevices[serial]; match(d) {
+		if d := s.orgDevices[serial]; d.released == "" && match(d) {
 			devices = append(devices, d)
 		}
 	}

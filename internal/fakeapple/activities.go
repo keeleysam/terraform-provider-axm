@@ -83,6 +83,13 @@ func (s *Server) SetActivityOutcome(subStatus string) {
 	s.activityOutcome = subStatus
 }
 
+// HoldActivities stops activities from completing while held, so they stay IN_PROGRESS however often they are polled, for testing timeouts and cancellation. Releasing the hold lets the next poll complete them.
+func (s *Server) HoldActivities(held bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.activitiesHeld = held
+}
+
 // AddFinishedActivity stores an activity that ended with the given status and subStatus, which should be values Apple documents (status COMPLETED, STOPPED or FAILED, subStatus such as COMPLETED_WITH_SUCCESS, COMPLETED_WITH_ERROR, COMPLETED_WITH_FAILURE or STOPPING), and returns its ID. Unlike activities the provider creates, it has no devices and reads back as finished from the first GET.
 func (s *Server) AddFinishedActivity(status, subStatus string) string {
 	s.mu.Lock()
@@ -122,7 +129,7 @@ func (s *Server) listActivities(w http.ResponseWriter, r *http.Request) {
 }
 
 /*
-createActivity accepts ASSIGN_DEVICES and UNASSIGN_DEVICES (both need the mdmServer relationship), ASSIGN_DEVICES_WITH_MDM_MIGRATION_DEADLINE (mdmServer and a deadline), UPDATE_MDM_MIGRATION_DEADLINE (a deadline) and CANCEL_MDM_MIGRATION. A deadline must be RFC 3339 and at most 90 days ahead, and is refused on the other types. Nothing changes until the activity completes on its second GET. RELEASE_DEVICES and other types are refused as not implemented.
+createActivity accepts ASSIGN_DEVICES and UNASSIGN_DEVICES (both need the mdmServer relationship), ASSIGN_DEVICES_WITH_MDM_MIGRATION_DEADLINE (mdmServer and a deadline), UPDATE_MDM_MIGRATION_DEADLINE (a deadline) and CANCEL_MDM_MIGRATION, which need no mdmServer, and RELEASE_DEVICES, which needs neither an mdmServer nor a deadline. A deadline must be RFC 3339 and at most 90 days ahead, and is refused on the other types. Nothing changes until the activity completes on its second GET. Other types are refused as not implemented.
 */
 func (s *Server) createActivity(w http.ResponseWriter, r *http.Request) {
 	var req activityRequest
@@ -143,7 +150,7 @@ func (s *Server) createActivity(w http.ResponseWriter, r *http.Request) {
 		needsServer, needsDeadline = true, true
 	case "UPDATE_MDM_MIGRATION_DEADLINE":
 		needsDeadline = true
-	case "CANCEL_MDM_MIGRATION":
+	case "CANCEL_MDM_MIGRATION", "RELEASE_DEVICES":
 	case "":
 		s.entityError(w, "ATTRIBUTE.REQUIRED", "The attribute 'activityType' is required")
 		return
@@ -176,6 +183,10 @@ func (s *Server) createActivity(w http.ResponseWriter, r *http.Request) {
 	}
 
 	serverID := ""
+	if activityType == "RELEASE_DEVICES" && d.Relationships.MdmServer != nil {
+		s.entityError(w, "RELATIONSHIP.INVALID", "The relationship 'mdmServer' is not allowed for RELEASE_DEVICES")
+		return
+	}
 	if d.Relationships.MdmServer != nil {
 		server := d.Relationships.MdmServer.Data
 		if server.Type != "mdmServers" || s.liveMdmServer(server.ID) == nil {
@@ -222,7 +233,7 @@ func (s *Server) getActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.polls++
-	if a.polls >= 2 && a.completed == "" {
+	if a.polls >= 2 && a.completed == "" && !s.activitiesHeld {
 		s.completeActivity(a)
 	}
 	s.writeActivity(w, http.StatusOK, a, s.URL+r.URL.Path)
@@ -232,6 +243,8 @@ func (s *Server) getActivity(w http.ResponseWriter, r *http.Request) {
 completeActivity finishes an activity. With a forced outcome other than COMPLETED_WITH_SUCCESS every device fails and nothing changes. Otherwise each device is checked on its own (migration capable for ASSIGN_DEVICES_WITH_MDM_MIGRATION_DEADLINE, a migration in progress for UPDATE_MDM_MIGRATION_DEADLINE and CANCEL_MDM_MIGRATION), the ones that qualify are changed and the rest fail.
 
 A migration assignment moves the device to the destination at once with status REQUESTED, as the source MDM sees the device leave its list. Canceling puts the device back on the server it was on before the migration (the fake's guess at Apple's behavior, which could not be verified without a migration capable device). A plain assignment or unassignment ends any migration.
+
+RELEASE_DEVICES releases each device that is still in the organization (see release). A device that was already released fails on its own with DEVICE_NOT_IN_ORGANIZATION, the fake's guess at an outcome Apple does not document.
 */
 func (s *Server) completeActivity(a *activity) {
 	a.completed = now()
@@ -268,6 +281,13 @@ func (s *Server) completeActivity(a *activity) {
 				continue
 			}
 			d.migration.Deadline = appleDateTime(a.deadline)
+		case "RELEASE_DEVICES":
+			if d.released != "" {
+				a.failures[serial] = "DEVICE_NOT_IN_ORGANIZATION"
+				continue
+			}
+			s.release(d, a.completed)
+			continue
 		case "CANCEL_MDM_MIGRATION":
 			if !d.migration.migrating() {
 				a.failures[serial] = "NO_MDM_MIGRATION_IN_PROGRESS"

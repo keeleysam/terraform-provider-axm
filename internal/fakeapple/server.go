@@ -79,6 +79,7 @@ type Server struct {
 	activities      map[string]*activity
 	activityOrder   []string
 	activityOutcome string
+	activitiesHeld  bool
 
 	blueprints         map[string]*blueprint
 	blueprintOrder     []string

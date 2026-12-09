@@ -481,8 +481,113 @@ func TestFakeMigrationActivities(t *testing.T) {
 	conflict("migration without a deadline", err)
 	_, err = c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityAssignWithMDMMigrationDeadline, []string{"FFNX66MNJC6C"}, client.WithMdmServer(dest), client.WithMigrationDeadline(time.Now().Add(91*24*time.Hour).Format(time.RFC3339)))
 	conflict("deadline beyond 90 days", err)
-	_, err = c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityReleaseDevices, []string{"FFNX66MNJC6C"})
-	conflict("RELEASE_DEVICES", err)
+	_, err = c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityReleaseDevices, []string{"FFNX66MNJC6C"}, client.WithMdmServer(dest))
+	conflict("mdmServer on RELEASE_DEVICES", err)
+	_, err = c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityReleaseDevices, []string{"FFNX66MNJC6C"}, client.WithMigrationDeadline(sent))
+	conflict("deadline on RELEASE_DEVICES", err)
+	_, err = c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityType("SOMETHING_ELSE"), []string{"FFNX66MNJC6C"})
+	conflict("unknown activity type", err)
+}
+
+func TestFakeReleaseActivity(t *testing.T) {
+	s := fakeapple.New(t)
+	c := newClient(t, s)
+	ctx := context.Background()
+
+	server := s.AddMdmServer("target")
+	s.AddOrgDevice("C8RX80M0JC6C", "iPhone")
+	s.AddOrgDevice("C6KVCBFDJC6C", "iPhone")
+	s.AddOrgDevice("FFNY13T6JC6C", "iPhone")
+	s.SetAssigned("C8RX80M0JC6C", server)
+	s.AddMdmDevice(fakeapple.MdmDevice{SerialNumber: "C8RX80M0JC6C", ProductFamily: "PRODUCT_FAMILY_IPHONE", Platform: "PLATFORM_IOS"})
+	bp := s.AddBlueprint("fleet", map[string][]string{"orgDevices": {"C8RX80M0JC6C", "FFNY13T6JC6C"}})
+
+	release := func(serials ...string) error {
+		t.Helper()
+		created, err := c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityReleaseDevices, serials)
+		if err != nil {
+			t.Fatalf("create RELEASE_DEVICES: %v", err)
+		}
+		_, err = c.WaitForOrgDeviceActivity(ctx, created.ID, time.Millisecond)
+		return err
+	}
+	if err := release("C8RX80M0JC6C", "C6KVCBFDJC6C"); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+
+	dev, err := c.GetOrgDevice(ctx, "C8RX80M0JC6C", nil)
+	if err != nil {
+		t.Fatalf("a released device can still be read by serial number: %v", err)
+	}
+	if dev.Attributes.ReleasedFromOrgDateTime == "" || dev.Attributes.Status != "UNASSIGNED" {
+		t.Errorf("released device = status %q, releasedFromOrgDateTime %q", dev.Attributes.Status, dev.Attributes.ReleasedFromOrgDateTime)
+	}
+	if got := s.Assigned("C8RX80M0JC6C"); got != "" {
+		t.Errorf("released device still assigned to %q", got)
+	}
+	if _, err := c.GetMdmDeviceDetail(ctx, "C8RX80M0JC6C", nil); !client.IsNotFound(err) {
+		t.Errorf("released device is still enrolled in built-in device management: %v", err)
+	}
+	if got := s.Blueprint(bp).Relationships["orgDevices"]; !slices.Equal(got, []string{"FFNY13T6JC6C"}) {
+		t.Errorf("blueprint members after release = %v, want only the device that was not released", got)
+	}
+	untouched, err := c.GetOrgDevice(ctx, "FFNY13T6JC6C", nil)
+	if err != nil || untouched.Attributes.ReleasedFromOrgDateTime != "" {
+		t.Errorf("a device outside the activity changed: %v %+v", err, untouched)
+	}
+	devices, err := c.GetOrgDevices(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	for _, d := range devices {
+		listed = append(listed, d.ID)
+	}
+	if !slices.Equal(listed, []string{"FFNY13T6JC6C"}) {
+		t.Errorf("released devices must leave the list, got %v", listed)
+	}
+
+	// A second release of a released device fails on its own, next to one that succeeds.
+	var actErr *client.ActivityError
+	if err := release("C8RX80M0JC6C", "FFNY13T6JC6C"); !errors.As(err, &actErr) || actErr.SubStatus != "COMPLETED_WITH_ERROR" || !strings.Contains(actErr.Log, "C8RX80M0JC6C") || strings.Contains(actErr.Log, "FFNY13T6JC6C") {
+		t.Errorf("expected COMPLETED_WITH_ERROR naming only the already released device, got %v", err)
+	}
+	if got := s.Blueprint(bp).Relationships["orgDevices"]; len(got) != 0 {
+		t.Errorf("the device that qualified should have left the blueprint, got %v", got)
+	}
+
+	// A forced failure releases nothing.
+	s.SetActivityOutcome("COMPLETED_WITH_FAILURE")
+	s.AddOrgDevice("FFNX66MNJC6C", "iPhone")
+	if err := release("FFNX66MNJC6C"); !errors.As(err, &actErr) {
+		t.Errorf("expected an ActivityError, got %v", err)
+	}
+	if dev, err := c.GetOrgDevice(ctx, "FFNX66MNJC6C", nil); err != nil || dev.Attributes.ReleasedFromOrgDateTime != "" {
+		t.Errorf("a failed release changed the device: %v %+v", err, dev)
+	}
+}
+
+func TestFakeHeldActivities(t *testing.T) {
+	s := fakeapple.New(t)
+	c := newClient(t, s)
+	ctx := context.Background()
+
+	s.AddOrgDevice("C8RX80M0JC6C", "iPhone")
+	s.HoldActivities(true)
+	created, err := c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityReleaseDevices, []string{"C8RX80M0JC6C"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		got, err := c.GetOrgDeviceActivity(ctx, created.ID, nil)
+		if err != nil || got.Attributes.Status != "IN_PROGRESS" {
+			t.Fatalf("held activity = %+v, %v", got, err)
+		}
+	}
+	s.HoldActivities(false)
+	if got, err := c.GetOrgDeviceActivity(ctx, created.ID, nil); err != nil || got.Attributes.Status != "COMPLETED" {
+		t.Errorf("released activity = %+v, %v", got, err)
+	}
 }
 
 func TestFakeMdmServerLifecycle(t *testing.T) {
