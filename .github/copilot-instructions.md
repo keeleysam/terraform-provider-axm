@@ -11,10 +11,10 @@
 - Acceptance tests (require AXM_* env vars): `TF_ACC=1 go test -v -cover -timeout 120m ./...` or `make testacc`
 
 ## High-level architecture
-- Terraform provider built on `terraform-plugin-framework` v1.17.0 (protocol v6) for the Apple School/Business Manager API.
+- Terraform provider built on `terraform-plugin-framework` (protocol v6) for the Apple School Manager and Apple Business API.
 - **internal/provider** defines provider schema/config, registers resources/data sources/list resources, and sets up logging.
-- **internal/client** implements OAuth2 JWT auth, token caching, rate-limit handling (Retry-After <= 60s retries, otherwise error), and all API calls.
-- **internal/resources** contains the provider constructs: resource + list resource for device management service, plus data sources for devices, MDM servers, assigned server info, and AppleCare coverage.
+- **internal/client** implements OAuth2 JWT auth (the access token is held in memory only, nothing is written to disk) or a supplied access token, retries with backoff (429 for every method, transient server and transport errors for all but POST, honoring Retry-After within the request's deadline), a shared request rate limit, and all API calls.
+- **internal/resources** contains the provider constructs: resources and list resource for MDM servers (`axm_mdm_server`), device assignments (`axm_org_device_assigned_server`), blueprints, configurations and webhooks, plus data sources named after the Apple API objects they read (`axm_mdm_server(s)`, `axm_mdm_server_devices`, `axm_mdm_device(s)`, `axm_org_device(s)`, `axm_org_device_assigned_server`, `axm_org_device_applecare_coverage`, and so on).
 - **internal/common** holds shared helpers (timeouts, configure, type conversions) to be reused across resources/clients.
 - **docs/** are generated from schema descriptions; **examples/** and **testing/** contain Terraform configs and manual API scripts.
 

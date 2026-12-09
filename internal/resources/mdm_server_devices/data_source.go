@@ -32,7 +32,7 @@ type MdmServerDevicesDataSource struct {
 type MdmServerDevicesDataSourceModel struct {
 	ID            types.String   `tfsdk:"id"`
 	Timeouts      timeouts.Value `tfsdk:"timeouts"`
-	ServerID      types.String   `tfsdk:"server_id"`
+	MdmServerID   types.String   `tfsdk:"mdm_server_id"`
 	SerialNumbers []types.String `tfsdk:"serial_numbers"`
 }
 
@@ -42,19 +42,19 @@ func (d *MdmServerDevicesDataSource) Metadata(ctx context.Context, req datasourc
 
 func (d *MdmServerDevicesDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Retrieves the list of device serial numbers assigned to a specific MDM server.",
+		Description: "Retrieves the serial numbers of the devices assigned to one MDM server, however they were assigned (by Terraform, in Apple Business, by a default device type or by a blueprint).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "The opaque resource ID that uniquely identifies the resource.",
+				Description: "Same as `mdm_server_id`.",
 				Computed:    true,
 			},
 			"timeouts": timeouts.Attributes(ctx),
-			"server_id": schema.StringAttribute{
-				Description: "The opaque resource ID that uniquely identifies the MDM server to get serial numbers for.",
+			"mdm_server_id": schema.StringAttribute{
+				Description: "The ID of the MDM server whose devices to list, for example `axm_mdm_server.example.id` or an ID from `axm_mdm_servers`.",
 				Required:    true,
 			},
 			"serial_numbers": schema.ListAttribute{
-				Description: "List of device serial numbers assigned to this MDM server.",
+				Description: "The serial numbers of the devices assigned to the server. A serial number is also the device's ID in `axm_org_device` and `axm_org_device_assigned_server`.",
 				Computed:    true,
 				ElementType: types.StringType,
 			},
@@ -87,7 +87,7 @@ func (d *MdmServerDevicesDataSource) Read(ctx context.Context, req datasource.Re
 	}
 	defer cancel()
 
-	serialNumbers, err := d.client.GetMdmServerDeviceIDs(readCtx, data.ServerID.ValueString())
+	serialNumbers, err := d.client.GetMdmServerDeviceIDs(readCtx, data.MdmServerID.ValueString())
 
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -98,10 +98,10 @@ func (d *MdmServerDevicesDataSource) Read(ctx context.Context, req datasource.Re
 	}
 
 	data.SerialNumbers = common.StringsToTypesStrings(serialNumbers)
-	data.ID = data.ServerID
+	data.ID = data.MdmServerID
 
 	tflog.Debug(ctx, "Read MDM server devices", map[string]any{
-		"server_id":      data.ServerID.ValueString(),
+		"mdm_server_id":  data.MdmServerID.ValueString(),
 		"serial_numbers": serialNumbers,
 	})
 

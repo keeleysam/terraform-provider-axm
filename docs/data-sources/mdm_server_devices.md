@@ -3,22 +3,22 @@
 page_title: "axm_mdm_server_devices Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Retrieves the list of device serial numbers assigned to a specific MDM server.
+  Retrieves the serial numbers of the devices assigned to one MDM server, however they were assigned (by Terraform, in Apple Business, by a default device type or by a blueprint).
 ---
 
 # axm_mdm_server_devices (Data Source)
 
-Retrieves the list of device serial numbers assigned to a specific MDM server.
+Retrieves the serial numbers of the devices assigned to one MDM server, however they were assigned (by Terraform, in Apple Business, by a default device type or by a blueprint).
 
 ## Example Usage
 
 ```terraform
 data "axm_mdm_server_devices" "example" {
-  server_id = "12345678ABCD9012EFGH5678IJKL9012"
+  mdm_server_id = "3983DD69413741B2AD47D42E60169DC0"
 }
 
 output "device_serial_numbers" {
-  value = data.axm_mdm_server_devices.example
+  value = data.axm_mdm_server_devices.example.serial_numbers
 }
 ```
 
@@ -27,7 +27,7 @@ output "device_serial_numbers" {
 
 ### Required
 
-- `server_id` (String) The opaque resource ID that uniquely identifies the MDM server to get serial numbers for.
+- `mdm_server_id` (String) The ID of the MDM server whose devices to list, for example `axm_mdm_server.example.id` or an ID from `axm_mdm_servers`.
 
 ### Optional
 
@@ -35,8 +35,8 @@ output "device_serial_numbers" {
 
 ### Read-Only
 
-- `id` (String) The opaque resource ID that uniquely identifies the resource.
-- `serial_numbers` (List of String) List of device serial numbers assigned to this MDM server.
+- `id` (String) Same as `mdm_server_id`.
+- `serial_numbers` (List of String) The serial numbers of the devices assigned to the server. A serial number is also the device's ID in `axm_org_device` and `axm_org_device_assigned_server`.
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`

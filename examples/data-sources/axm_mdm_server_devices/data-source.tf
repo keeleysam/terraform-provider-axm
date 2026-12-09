@@ -1,7 +1,7 @@
 data "axm_mdm_server_devices" "example" {
-  server_id = "12345678ABCD9012EFGH5678IJKL9012"
+  mdm_server_id = "3983DD69413741B2AD47D42E60169DC0"
 }
 
 output "device_serial_numbers" {
-  value = data.axm_mdm_server_devices.example
+  value = data.axm_mdm_server_devices.example.serial_numbers
 }

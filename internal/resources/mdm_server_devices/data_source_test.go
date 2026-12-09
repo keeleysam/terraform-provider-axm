@@ -37,12 +37,16 @@ func TestMdmServerDevicesDataSourceSchema(t *testing.T) {
 		t.Error("expected non-empty schema Description")
 	}
 
-	serverIDAttr, ok := resp.Schema.Attributes["server_id"]
+	mdmServerIDAttr, ok := resp.Schema.Attributes["mdm_server_id"]
 	if !ok {
-		t.Fatal("attribute 'server_id' not found")
+		t.Fatal("attribute 'mdm_server_id' not found")
 	}
-	if !serverIDAttr.IsRequired() {
-		t.Error("expected 'server_id' to be Required")
+	if !mdmServerIDAttr.IsRequired() {
+		t.Error("expected 'mdm_server_id' to be Required")
+	}
+
+	if _, ok := resp.Schema.Attributes["server_id"]; ok {
+		t.Error("attribute 'server_id' was renamed to 'mdm_server_id' and must not remain")
 	}
 
 	idAttr, ok := resp.Schema.Attributes["id"]
@@ -82,7 +86,7 @@ func TestAccMdmServerDevicesDataSource(t *testing.T) {
 			{
 				Config: fmt.Sprintf(`
 					data "axm_mdm_server_devices" "test" {
-						server_id = %q
+						mdm_server_id = %q
 					}
 				`, serverID),
 				Check: resource.ComposeAggregateTestCheckFunc(
