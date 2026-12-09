@@ -86,13 +86,13 @@ func (d *OrgDevicesDataSource) Schema(ctx context.Context, req datasource.Schema
 				Computed:    true,
 			},
 			"timeouts":               timeouts.Attributes(ctx),
-			"serial_number":          valueFilterAttribute("Only return devices with these serial numbers.", nil),
-			"product_family":         valueFilterAttribute("Only return devices of these product families: Mac, iPhone, iPad, iPod, AppleTV, Watch or Vision.", productFamilies),
-			"purchase_source_type":   valueFilterAttribute("Only return devices bought from these kinds of purchase source: APPLE, RESELLER or MANUALLY_ADDED.", purchaseSourceTypes),
-			"order_number":           valueFilterAttribute("Only return devices from these order numbers.", nil),
-			"status":                 valueFilterAttribute("Only return devices with these assignment statuses: ASSIGNED or UNASSIGNED.", deviceStatuses),
-			"added_to_org_date_time": dateRangeAttribute("Only return devices added to the organization within this range."),
-			"order_date_time":        dateRangeAttribute("Only return devices ordered within this range."),
+			"serial_number":          common.ValueFilterAttribute("Only return devices with these serial numbers.", nil),
+			"product_family":         common.ValueFilterAttribute("Only return devices of these product families: Mac, iPhone, iPad, iPod, AppleTV, Watch or Vision.", productFamilies),
+			"purchase_source_type":   common.ValueFilterAttribute("Only return devices bought from these kinds of purchase source: APPLE, RESELLER or MANUALLY_ADDED.", purchaseSourceTypes),
+			"order_number":           common.ValueFilterAttribute("Only return devices from these order numbers.", nil),
+			"status":                 common.ValueFilterAttribute("Only return devices with these assignment statuses: ASSIGNED or UNASSIGNED.", deviceStatuses),
+			"added_to_org_date_time": common.DateRangeAttribute("Only return devices added to the organization within this range."),
+			"order_date_time":        common.DateRangeAttribute("Only return devices ordered within this range."),
 			"devices": schema.ListNestedAttribute{
 				Description: "List of org devices.",
 				Computed:    true,
@@ -239,19 +239,19 @@ func (d *OrgDevicesDataSource) Read(ctx context.Context, req datasource.ReadRequ
 
 	var filter client.OrgDeviceFilter
 	var diags diag.Diagnostics
-	filter.SerialNumber, diags = toStrings(ctx, data.SerialNumber)
+	filter.SerialNumber, diags = common.ToStrings(ctx, data.SerialNumber)
 	resp.Diagnostics.Append(diags...)
-	filter.ProductFamily, diags = toStrings(ctx, data.ProductFamily)
+	filter.ProductFamily, diags = common.ToStrings(ctx, data.ProductFamily)
 	resp.Diagnostics.Append(diags...)
-	filter.PurchaseSourceType, diags = toStrings(ctx, data.PurchaseSourceType)
+	filter.PurchaseSourceType, diags = common.ToStrings(ctx, data.PurchaseSourceType)
 	resp.Diagnostics.Append(diags...)
-	filter.OrderNumber, diags = toStrings(ctx, data.OrderNumber)
+	filter.OrderNumber, diags = common.ToStrings(ctx, data.OrderNumber)
 	resp.Diagnostics.Append(diags...)
-	filter.Status, diags = toStrings(ctx, data.Status)
+	filter.Status, diags = common.ToStrings(ctx, data.Status)
 	resp.Diagnostics.Append(diags...)
-	filter.AddedToOrgDateTime, diags = toDateTimeRange(ctx, data.AddedToOrgDateTime)
+	filter.AddedToOrgDateTime, diags = common.ToRange(ctx, data.AddedToOrgDateTime)
 	resp.Diagnostics.Append(diags...)
-	filter.OrderDateTime, diags = toDateTimeRange(ctx, data.OrderDateTime)
+	filter.OrderDateTime, diags = common.ToRange(ctx, data.OrderDateTime)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

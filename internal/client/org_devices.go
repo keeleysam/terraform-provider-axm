@@ -133,8 +133,8 @@ type OrgDeviceAssignedServerLinkageResponse struct {
 	Links DocumentLinks `json:"links"`
 }
 
-// DateTimeRange bounds a date-time filter with Apple's range operators: GT and LT are exclusive, GTE and LTE inclusive. Values are RFC 3339 timestamps and empty ones are left out of the query.
-type DateTimeRange struct {
+// Range bounds a filter with Apple's range operators: GT and LT are exclusive, GTE and LTE inclusive. Values are rendered as they are (RFC 3339 timestamps, integers or versions, depending on the filter) and empty ones are left out of the query.
+type Range struct {
 	GT, GTE, LT, LTE string
 }
 
@@ -145,8 +145,8 @@ type OrgDeviceFilter struct {
 	PurchaseSourceType []string
 	OrderNumber        []string
 	Status             []string
-	AddedToOrgDateTime DateTimeRange
-	OrderDateTime      DateTimeRange
+	AddedToOrgDateTime Range
+	OrderDateTime      Range
 }
 
 // QueryParams renders the filter as the filter[...] query parameters Apple documents: filter[serialNumber], filter[productFamily], filter[purchaseSourceType], filter[orderNumber], filter[status], and filter[addedToOrgDateTime][GT|GTE|LT|LTE] and filter[orderDateTime][GT|GTE|LT|LTE].
@@ -167,7 +167,7 @@ func (f OrgDeviceFilter) QueryParams() url.Values {
 	setList("filter[purchaseSourceType]", f.PurchaseSourceType)
 	setList("filter[orderNumber]", f.OrderNumber)
 	setList("filter[status]", f.Status)
-	for field, r := range map[string]DateTimeRange{"addedToOrgDateTime": f.AddedToOrgDateTime, "orderDateTime": f.OrderDateTime} {
+	for field, r := range map[string]Range{"addedToOrgDateTime": f.AddedToOrgDateTime, "orderDateTime": f.OrderDateTime} {
 		set("filter["+field+"][GT]", r.GT)
 		set("filter["+field+"][GTE]", r.GTE)
 		set("filter["+field+"][LT]", r.LT)

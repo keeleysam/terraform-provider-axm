@@ -572,8 +572,8 @@ func TestOrgDeviceFilterQueryParams(t *testing.T) {
 		PurchaseSourceType: []string{"RESELLER", "APPLE"},
 		OrderNumber:        []string{"ORD1"},
 		Status:             []string{"UNASSIGNED", "ASSIGNED"},
-		AddedToOrgDateTime: DateTimeRange{GT: "2025-01-01T00:00:00Z", GTE: "2025-01-02T00:00:00Z", LT: "2025-01-03T00:00:00Z", LTE: "2025-01-04T00:00:00Z"},
-		OrderDateTime:      DateTimeRange{GTE: "2024-06-01T00:00:00Z"},
+		AddedToOrgDateTime: Range{GT: "2025-01-01T00:00:00Z", GTE: "2025-01-02T00:00:00Z", LT: "2025-01-03T00:00:00Z", LTE: "2025-01-04T00:00:00Z"},
+		OrderDateTime:      Range{GTE: "2024-06-01T00:00:00Z"},
 	}
 	want := url.Values{
 		"filter[serialNumber]":            {"SN1,SN2"},
