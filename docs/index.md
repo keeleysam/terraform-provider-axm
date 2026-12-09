@@ -43,6 +43,10 @@ Automate device management actions and access data about devices that enroll usi
 ## Example Usage
 
 ```terraform
+terraform {
+  required_version = ">= 1.14"
+}
+
 provider "axm" {
   client_id   = "BUSINESSAPI.abcdef12-3456-4789-abcd-ef1234567890"
   key_id      = "98765432-dcba-4321-9876-543210fedcba"

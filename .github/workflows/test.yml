@@ -123,7 +123,6 @@ jobs:
       fail-fast: false
       matrix:
         terraform:
-          - "1.13.*"
           - "1.14.*"
     steps:
       - uses: actions/checkout@v7.0.1

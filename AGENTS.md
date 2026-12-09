@@ -42,7 +42,7 @@ Configurable via provider block attributes or env vars:
 
 - Unit tests run in CI on every PR/push to main.
 - Acceptance tests require live API credentials (`AXM_*` env vars) and are **manual only** (`workflow_dispatch`). Never run `make testacc` without credentials.
-- Acceptance runs on Terraform `1.13.*` and `1.14.*` with `-count=1 -p=1` (no cache, serial).
+- Acceptance runs on Terraform `1.14.*` with `-count=1 -p=1` (no cache, serial).
 - Test fixtures and manual config live in `testing/` (gitignored).
 
 ## Conventional commits & release
