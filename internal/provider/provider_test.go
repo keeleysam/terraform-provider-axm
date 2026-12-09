@@ -148,6 +148,7 @@ func TestDataSourceNames(t *testing.T) {
 		"axm_mdm_server_devices",
 		"axm_mdm_servers",
 		"axm_org_device",
+		"axm_org_device_activation_lock_status",
 		"axm_org_device_applecare_coverage",
 		"axm_org_device_assigned_server",
 		"axm_org_devices",

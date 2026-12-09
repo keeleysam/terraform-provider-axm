@@ -523,3 +523,44 @@ func TestGetOrgDeviceAppleCareCoverage_Empty(t *testing.T) {
 		t.Fatalf("expected 0 coverages, got %d", len(coverages))
 	}
 }
+
+func TestGetOrgDeviceActivationLockStatus_Success(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("expected GET, got %s", r.Method)
+		}
+		if r.URL.EscapedPath() != "/v1/orgDevices/F4GX%2FTFJC6F/activationLockStatus" {
+			t.Errorf("unexpected path %s", r.URL.EscapedPath())
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"type":"activationLockStatus","id":"F4GX/TFJC6F","attributes":{"isLocked":true,"lockType":"USER"},"links":{"self":"x"}},"links":{"self":"x"}}`))
+	}))
+	defer server.Close()
+
+	c := newTestClient(t, server)
+	status, err := c.GetOrgDeviceActivationLockStatus(context.Background(), "F4GX/TFJC6F")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if status.ID != "F4GX/TFJC6F" || status.Type != "activationLockStatus" {
+		t.Errorf("unexpected id/type: %q %q", status.ID, status.Type)
+	}
+	if !status.Attributes.IsLocked || status.Attributes.LockType != "USER" {
+		t.Errorf("unexpected attributes: %+v", status.Attributes)
+	}
+}
+
+func TestGetOrgDeviceActivationLockStatus_NotFound(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"errors":[{"id":"e1","status":"404","code":"NOT_FOUND","title":"Not Found","detail":"Device not found"}]}`))
+	}))
+	defer server.Close()
+
+	c := newTestClient(t, server)
+	_, err := c.GetOrgDeviceActivationLockStatus(context.Background(), "NONEXISTENT")
+	if !IsNotFound(err) {
+		t.Fatalf("expected a 404 APIError, got %v", err)
+	}
+}

@@ -17,6 +17,8 @@ type orgDevice struct {
 	assignedServer  string
 	migration       MdmMigration
 	migrationSource string
+	locked          bool
+	lockType        string
 }
 
 // MdmMigration is a device's MDM migration state as the orgDevices attributes report it: isMdmMigrationCapable, mdmMigrationStatus (REQUESTED, STARTED, SUCCESS, FAILED or "" for none) and mdmMigrationDeadlineDateTime ("" for none).
@@ -37,6 +39,7 @@ func (s *Server) orgDeviceRoutes() []route {
 		{pattern: "GET /v1/orgDevices/{id}", handler: s.getOrgDevice},
 		{pattern: "GET /v1/orgDevices/{id}/relationships/assignedServer", handler: s.getAssignedServerLinkage},
 		{pattern: "GET /v1/orgDevices/{id}/assignedServer", handler: s.getAssignedServer},
+		{pattern: "GET /v1/orgDevices/{id}/activationLockStatus", handler: s.getActivationLockStatus},
 	}
 }
 
@@ -100,6 +103,17 @@ func (s *Server) MdmMigration(serial string) MdmMigration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.mustOrgDevice(serial).migration
+}
+
+// SetActivationLock sets a device's Activation Lock status. lockType is MDM, USER or NONE; devices start unlocked with lockType NONE.
+func (s *Server) SetActivationLock(serial string, locked bool, lockType string) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.mustOrgDevice(serial)
+	d.locked = locked
+	d.lockType = lockType
+	d.updated = now()
 }
 
 func (s *Server) mustOrgDevice(serial string) *orgDevice {
@@ -224,6 +238,28 @@ func (s *Server) getAssignedServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeMdmServer(w, http.StatusOK, m, nil, s.URL+r.URL.Path)
+}
+
+func (s *Server) getActivationLockStatus(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.orgDevices[r.PathValue("id")]
+	if !ok {
+		s.notFound(w, "orgDevices", r.PathValue("id"))
+		return
+	}
+	lockType := d.lockType
+	if lockType == "" {
+		lockType = "NONE"
+	}
+	self := s.URL + r.URL.Path
+	writeJSON(w, http.StatusOK, map[string]any{
+		"data": map[string]any{
+			"type":       "activationLockStatus",
+			"id":         d.serial,
+			"attributes": map[string]any{"isLocked": d.locked, "lockType": lockType},
+			"links":      map[string]any{"self": self},
+		},
+		"links": map[string]any{"self": self},
+	})
 }
 
 // nullable renders "" as JSON null.

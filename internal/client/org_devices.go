@@ -69,6 +69,26 @@ type DeviceAttribute struct {
 	MdmMigrationDeadlineDateTime string   `json:"mdmMigrationDeadlineDateTime,omitempty"`
 }
 
+// ActivationLockStatusResponse represents a response that contains the Activation Lock status of an organization device.
+type ActivationLockStatusResponse struct {
+	Data  ActivationLockStatus `json:"data"`
+	Links DocumentLinks        `json:"links"`
+}
+
+// ActivationLockStatus represents the Activation Lock status of an organization device. The ID is the device's serial number.
+type ActivationLockStatus struct {
+	Type       string                         `json:"type"`
+	ID         string                         `json:"id"`
+	Attributes ActivationLockStatusAttributes `json:"attributes"`
+	Links      ResourceLinks                  `json:"links"`
+}
+
+// ActivationLockStatusAttributes represents the attributes of a device's Activation Lock status. LockType is MDM, USER or NONE.
+type ActivationLockStatusAttributes struct {
+	IsLocked bool   `json:"isLocked"`
+	LockType string `json:"lockType"`
+}
+
 // AppleCareCoverageResponse represents a response that contains AppleCare Coverage for an organization device.
 type AppleCareCoverageResponse struct {
 	Data  []AppleCareCoverage `json:"data"`
@@ -290,6 +310,34 @@ func (c *Client) GetOrgDeviceAssignedServer(ctx context.Context, deviceID string
 	}
 
 	var response MdmServerResponse
+	if err := json.UnmarshalRead(resp.Body, &response); err != nil {
+		return nil, fmt.Errorf("failed to decode response JSON: %w", err)
+	}
+
+	return &response.Data, nil
+}
+
+// GetOrgDeviceActivationLockStatus retrieves the Activation Lock status of a device by serial number.
+func (c *Client) GetOrgDeviceActivationLockStatus(ctx context.Context, serial string) (*ActivationLockStatus, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		fmt.Sprintf("%s/v1/orgDevices/%s/activationLockStatus", c.baseURL, url.PathEscape(serial)), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := c.doRequest(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.handleErrorResponse(resp)
+	}
+
+	var response ActivationLockStatusResponse
 	if err := json.UnmarshalRead(resp.Body, &response); err != nil {
 		return nil, fmt.Errorf("failed to decode response JSON: %w", err)
 	}

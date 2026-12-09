@@ -35,6 +35,7 @@ import (
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/mdm_server_devices"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/mdm_servers"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/org_device"
+	"github.com/neilmartin83/terraform-provider-axm/internal/resources/org_device_activation_lock_status"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/org_device_applecare_coverage"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/org_device_assigned_server"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/org_devices"
@@ -312,6 +313,7 @@ func (p *AxmProvider) DataSources(ctx context.Context) []func() datasource.DataS
 		mdm_servers.NewMdmServersDataSource,
 		mdm_server_devices.NewMdmServerDevicesDataSource,
 		org_device_assigned_server.NewOrgDeviceAssignedServerDataSource,
+		org_device_activation_lock_status.NewOrgDeviceActivationLockStatusDataSource,
 		org_device_applecare_coverage.NewOrgDeviceAppleCareCoverageDataSource,
 		packageinfo.NewPackageDataSource,
 		packages.NewPackagesDataSource,
