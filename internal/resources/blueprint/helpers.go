@@ -60,11 +60,6 @@ func diffIDs(current, desired []string) ([]string, []string) {
 	return toAdd, toRemove
 }
 
-// readBlueprintRelationshipIDs fetches IDs for a relationship and converts them to a set.
-func (r *BlueprintResource) readBlueprintRelationshipIDs(ctx context.Context, blueprintID, relationship string) ([]string, error) {
-	return r.client.GetBlueprintRelationshipIDs(ctx, blueprintID, relationship)
-}
-
 // updateBlueprintRelationship applies add/remove operations for a relationship.
 func (r *BlueprintResource) updateBlueprintRelationship(ctx context.Context, blueprintID, relationship, resourceType string, toAdd, toRemove []string) error {
 	if len(toAdd) > 0 {

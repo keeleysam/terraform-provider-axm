@@ -1,0 +1,34 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+!> **Warning: a device added to a blueprint moves to Apple's built-in device management server.** When a device is added through `org_device_ids` (at create or later), Apple assigns it to the organization's built-in device management server ("Apple Business", server type `APPLE_MDM`), so a device managed by Jamf Pro, Fleet or any other MDM server leaves that server. Removing the device from `org_device_ids`, or deleting the blueprint, does not undo the assignment. To move a device back, use `axm_org_device_assigned_server`.
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/resources/axm_blueprint/resource.tf" }}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `identity` attribute, for example:
+
+{{ tffile "examples/resources/axm_blueprint/import-by-identity.tf" }}
+
+{{ .IdentitySchemaMarkdown | trimspace }}
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile "examples/resources/axm_blueprint/import-by-string-id.tf" }}
+
+Importing sends nothing to Apple. As after a create, only the relationship sets written in config are managed, and each of those is the complete member list.

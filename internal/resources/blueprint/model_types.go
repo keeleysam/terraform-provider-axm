@@ -20,7 +20,7 @@ type BlueprintModel struct {
 	AppIDs              types.Set      `tfsdk:"app_ids"`
 	ConfigurationIDs    types.Set      `tfsdk:"configuration_ids"`
 	PackageIDs          types.Set      `tfsdk:"package_ids"`
-	DeviceIDs           types.Set      `tfsdk:"device_ids"`
+	OrgDeviceIDs        types.Set      `tfsdk:"org_device_ids"`
 	UserIDs             types.Set      `tfsdk:"user_ids"`
 	UserGroupIDs        types.Set      `tfsdk:"user_group_ids"`
 	Timeouts            timeouts.Value `tfsdk:"timeouts"`

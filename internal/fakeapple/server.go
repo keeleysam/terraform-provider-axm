@@ -75,6 +75,10 @@ type Server struct {
 	activities      map[string]*activity
 	activityOrder   []string
 	activityOutcome string
+
+	blueprints         map[string]*blueprint
+	blueprintOrder     []string
+	blueprintLagCreate bool
 }
 
 // route is one handler registration. Patterns use net/http.ServeMux syntax ("GET /v1/mdmServers/{id}"). Routes under /v1/ require a bearer token from the fake's token endpoint; public routes (the token endpoint, signed download URLs) do not.
@@ -93,6 +97,7 @@ func New(t testing.TB) *Server {
 		mdmServers:      map[string]*mdmServer{},
 		orgDevices:      map[string]*orgDevice{},
 		activities:      map[string]*activity{},
+		blueprints:      map[string]*blueprint{},
 		activityOutcome: "COMPLETED_WITH_SUCCESS",
 	}
 
@@ -122,6 +127,7 @@ func (s *Server) routeTable() []route {
 		s.mdmServerRoutes(),
 		s.orgDeviceRoutes(),
 		s.activityRoutes(),
+		s.blueprintRoutes(),
 	)
 }
 

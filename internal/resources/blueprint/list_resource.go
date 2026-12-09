@@ -195,7 +195,7 @@ func (r *BlueprintListResource) buildBlueprintState(ctx context.Context, bluepri
 	if err := resource.refreshBlueprintAttributes(ctx, blueprintID, &state); err != nil {
 		return BlueprintModel{}, err
 	}
-	if err := resource.populateRelationshipSets(ctx, blueprintID, &state); err != nil {
+	if err := resource.populateRelationshipSets(ctx, blueprintID, &state, false); err != nil {
 		return BlueprintModel{}, err
 	}
 	state.Timeouts = newBlueprintTimeoutsNullValue()

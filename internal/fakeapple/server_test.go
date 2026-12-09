@@ -649,3 +649,92 @@ func TestFakeThrottleTokens(t *testing.T) {
 		t.Errorf("throttle without retryAfter: %d Retry-After=%q", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
 }
+
+func blueprintRels(rels map[string][]string) *client.BlueprintRelationshipsRequest {
+	out := &client.BlueprintRelationshipsRequest{}
+	data := func(rel string) *client.BlueprintRelationshipData {
+		ids, ok := rels[rel]
+		if !ok {
+			return nil
+		}
+		d := &client.BlueprintRelationshipData{}
+		for _, id := range ids {
+			d.Data = append(d.Data, client.Data{Type: rel, ID: id})
+		}
+		return d
+	}
+	out.Apps, out.OrgDevices, out.Users = data("apps"), data("orgDevices"), data("users")
+	return out
+}
+
+func TestFakeBlueprintLifecycle(t *testing.T) {
+	s := fakeapple.New(t)
+	c := newClient(t, s)
+	ctx := context.Background()
+	create := func(rels map[string][]string) (*client.Blueprint, error) {
+		return c.CreateBlueprint(ctx, client.BlueprintCreateRequest{Data: client.BlueprintCreateRequestData{
+			Type:          "blueprints",
+			Attributes:    client.BlueprintCreateAttributes{Name: "bp"},
+			Relationships: blueprintRels(rels),
+		}})
+	}
+
+	_, err := create(map[string][]string{"apps": {"a1"}})
+	apiErr := apiError(t, err)
+	if apiErr.StatusCode != http.StatusConflict || apiErr.Code != "ENTITY_ERROR.RELATIONSHIP.INVALID.MISSING_MEMBERS" || !strings.Contains(apiErr.Detail, "At least one must be provided.") {
+		t.Errorf("create without members = %+v, want 409 MISSING_MEMBERS", apiErr)
+	}
+
+	_, err = create(map[string][]string{"orgDevices": {"SERIAL1"}})
+	apiErr = apiError(t, err)
+	if apiErr.StatusCode != http.StatusConflict || apiErr.Code != "ENTITY_ERROR.RELATIONSHIP.INVALID.MISSING_RESOURCES" || !strings.Contains(apiErr.Detail, "'apps/packages/configurations' resource. At least one must be provided.") {
+		t.Errorf("create without apps, packages or configurations = %+v, want 409 MISSING_RESOURCES", apiErr)
+	}
+
+	bp, err := create(map[string][]string{"apps": {"a1"}, "orgDevices": {"SERIAL1"}})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if bp.Attributes.Name != "bp" || bp.Attributes.Status != client.BlueprintStatusActive {
+		t.Errorf("created = %+v", bp.Attributes)
+	}
+
+	if err := c.UpdateBlueprintRelationship(ctx, bp.ID, "apps", "apps", http.MethodPost, []string{"a2", "a1"}); err != nil {
+		t.Fatalf("add apps: %v", err)
+	}
+	if err := c.UpdateBlueprintRelationship(ctx, bp.ID, "apps", "apps", http.MethodDelete, []string{"a1"}); err != nil {
+		t.Fatalf("remove apps: %v", err)
+	}
+	if err := c.UpdateBlueprintRelationship(ctx, bp.ID, "apps", "users", http.MethodPost, []string{"u1"}); err == nil {
+		t.Error("member of the wrong type accepted")
+	}
+	s.AttachToBlueprint(bp.ID, "users", "u1")
+	got, err := c.GetBlueprintRelationshipIDs(ctx, bp.ID, "apps")
+	if err != nil || !slices.Equal(got, []string{"a2"}) {
+		t.Errorf("apps = %v, %v; want [a2]", got, err)
+	}
+	if users := s.Blueprint(bp.ID).Relationships["users"]; !slices.Equal(users, []string{"u1"}) {
+		t.Errorf("users = %v", users)
+	}
+
+	s.LagNextBlueprintWrite(bp.ID)
+	if err := c.UpdateBlueprintRelationship(ctx, bp.ID, "apps", "apps", http.MethodPost, []string{"a3"}); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range [][]string{{"a2"}, {"a2", "a3"}} {
+		got, err := c.GetBlueprintRelationshipIDs(ctx, bp.ID, "apps")
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("read %d after lagged write = %v, %v; want %v", i+1, got, err, want)
+		}
+	}
+
+	if err := c.DeleteBlueprint(ctx, bp.ID); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if !s.Blueprint(bp.ID).Deleted {
+		t.Error("blueprint not marked deleted")
+	}
+	if _, err := c.GetBlueprint(ctx, bp.ID, nil); !client.IsNotFound(err) {
+		t.Errorf("GET after delete = %v, want 404", err)
+	}
+}
