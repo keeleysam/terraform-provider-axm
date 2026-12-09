@@ -138,7 +138,7 @@ func (c *Client) GetMdmDevices(ctx context.Context, queryParams url.Values) ([]M
 // GetMdmDeviceDetail retrieves detailed information about a specific Apple
 // device enrolled in a device management service.
 func (c *Client) GetMdmDeviceDetail(ctx context.Context, id string, queryParams url.Values) (*MdmDeviceDetail, error) {
-	baseURL := fmt.Sprintf("%s/v1/mdmDevices/%s/details", c.baseURL, id)
+	baseURL := fmt.Sprintf("%s/v1/mdmDevices/%s/details", c.baseURL, url.PathEscape(id))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}

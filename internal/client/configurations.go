@@ -186,7 +186,7 @@ func (c *Client) GetConfigurations(ctx context.Context, queryParams url.Values) 
 
 // GetConfiguration retrieves a single Configuration by ID.
 func (c *Client) GetConfiguration(ctx context.Context, id string, queryParams url.Values) (*Configuration, error) {
-	baseURL := fmt.Sprintf("%s/v1/configurations/%s", c.baseURL, id)
+	baseURL := fmt.Sprintf("%s/v1/configurations/%s", c.baseURL, url.PathEscape(id))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}
@@ -258,7 +258,7 @@ func (c *Client) UpdateConfiguration(ctx context.Context, request ConfigurationU
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPatch,
-		fmt.Sprintf("%s/v1/configurations/%s", c.baseURL, request.Data.ID), bytes.NewReader(jsonData))
+		fmt.Sprintf("%s/v1/configurations/%s", c.baseURL, url.PathEscape(request.Data.ID)), bytes.NewReader(jsonData))
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +287,7 @@ func (c *Client) UpdateConfiguration(ctx context.Context, request ConfigurationU
 // DeleteConfiguration deletes a Configuration by ID.
 func (c *Client) DeleteConfiguration(ctx context.Context, id string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete,
-		fmt.Sprintf("%s/v1/configurations/%s", c.baseURL, id), nil)
+		fmt.Sprintf("%s/v1/configurations/%s", c.baseURL, url.PathEscape(id)), nil)
 	if err != nil {
 		return err
 	}

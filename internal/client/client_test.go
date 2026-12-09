@@ -174,8 +174,8 @@ func TestHandleErrorResponse(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
-		if !strings.Contains(err.Error(), "unknown error occurred") {
-			t.Errorf("expected 'unknown error occurred', got %q", err.Error())
+		if !strings.Contains(err.Error(), "HTTP 500") {
+			t.Errorf("expected 'HTTP 500', got %q", err.Error())
 		}
 	})
 
@@ -277,14 +277,15 @@ func TestDoRequest_RateLimitExceedsMaxRetries(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "after 5 retries") {
+	if !strings.Contains(err.Error(), "after 5 retries") || !strings.Contains(err.Error(), "HTTP 429") {
 		t.Fatalf("expected max retries error, got %q", err.Error())
 	}
 }
 
-func TestDoRequest_RateLimitExceedsMaxDuration(t *testing.T) {
+func TestDoRequest_RateLimitMissingHeaderBacksOff(t *testing.T) {
+	var requestCount atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Retry-After", "120")
+		requestCount.Add(1)
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer server.Close()
@@ -295,25 +296,8 @@ func TestDoRequest_RateLimitExceedsMaxDuration(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "Retry-After of") {
-		t.Fatalf("expected duration exceeded error, got %q", err.Error())
-	}
-}
-
-func TestDoRequest_RateLimitMissingHeader(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusTooManyRequests)
-	}))
-	defer server.Close()
-
-	c := newTestClient(t, server)
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/test", nil)
-	_, err := c.doRequest(context.Background(), req)
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if !strings.Contains(err.Error(), "missing Retry-After header") {
-		t.Fatalf("expected missing header error, got %q", err.Error())
+	if got := requestCount.Load(); got != maxRetries+1 {
+		t.Fatalf("expected %d requests (backoff retries without Retry-After), got %d", maxRetries+1, got)
 	}
 }
 

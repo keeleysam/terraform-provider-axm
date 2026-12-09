@@ -69,6 +69,7 @@ func TestProviderSchema(t *testing.T) {
 		{"key_id", false},
 		{"private_key", true},
 		{"scope", false},
+		{"max_requests_per_second", false},
 	}
 
 	for _, tt := range tests {

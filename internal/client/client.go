@@ -6,22 +6,29 @@ package client
 import (
 	"bytes"
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/oauth2"
+	"golang.org/x/time/rate"
 )
 
 const (
-	maxRetries            = 5
-	maxRetryAfterDuration = 60 * time.Second
-	initialBackoff        = 2 * time.Second
-	maxBackoff            = 30 * time.Second
+	maxRetries               = 5
+	initialBackoff           = 2 * time.Second
+	maxBackoff               = 30 * time.Second
+	backoffJitter            = 0.2
+	defaultRequestsPerSecond = 10
+	rateLimiterBurst         = 10
 )
+
+var errRetryAfterPastDeadline = errors.New("server's Retry-After is past the operation's deadline")
 
 // Logger is an interface for logging HTTP requests, responses, and authentication events
 type Logger interface {
@@ -37,6 +44,8 @@ type Client struct {
 	baseURL     string
 	scope       string
 	logger      Logger
+	limiter     *rate.Limiter
+	backoffBase time.Duration
 }
 
 // ErrorResponse represents the error details that an API returns in the response body whenever the API request isn’t successful.
@@ -116,7 +125,7 @@ type Data struct {
 	Type string `json:"type"`
 }
 
-// ClientOptions configures a Client. BaseURL, TeamID, ClientID, KeyID, Scope and PrivateKey are required; TokenURL defaults to Apple's token endpoint and HTTPClient to a client with a 30 second timeout.
+// ClientOptions configures a Client. BaseURL, TeamID, ClientID, KeyID, Scope and PrivateKey are required; TokenURL defaults to Apple's token endpoint, RequestsPerSecond to 10 and HTTPClient to a client with a 30 second timeout. backoffBase overrides the 2 second initial retry backoff so tests can shrink it.
 type ClientOptions struct {
 	BaseURL           string
 	TokenURL          string
@@ -127,6 +136,7 @@ type ClientOptions struct {
 	PrivateKey        string
 	RequestsPerSecond float64
 	HTTPClient        *http.Client
+	backoffBase       time.Duration
 }
 
 // New creates a Client from opts. Access tokens are fetched lazily on the first request and kept in memory only.
@@ -152,12 +162,26 @@ func New(opts ClientOptions) (*Client, error) {
 		hc = &http.Client{Timeout: 30 * time.Second}
 	}
 
+	rps := opts.RequestsPerSecond
+	if rps <= 0 {
+		rps = defaultRequestsPerSecond
+	}
+
 	return &Client{
 		httpClient:  hc,
 		tokenSource: newTokenSource(config, tokenURL, hc),
 		baseURL:     opts.BaseURL,
 		scope:       opts.Scope,
+		limiter:     newRateLimiter(rps),
+		backoffBase: opts.backoffBase,
 	}, nil
+}
+
+// newRateLimiter returns the limiter shared by every request from one Client. It starts with an empty bucket so the first burst of parallel Terraform operations is paced at rps rather than all sent at once; up to rateLimiterBurst requests can go out together after the client has been idle.
+func newRateLimiter(rps float64) *rate.Limiter {
+	l := rate.NewLimiter(rate.Limit(rps), rateLimiterBurst)
+	l.AllowN(time.Now(), rateLimiterBurst)
+	return l
 }
 
 // SetLogger sets the logger for the client.
@@ -190,42 +214,91 @@ func (c *Client) TestAuth(ctx context.Context) (tokenType string, expiry time.Ti
 	return token.TokenType, token.Expiry, nil
 }
 
-// handleErrorResponse processes error responses from the API.
-func (c *Client) handleErrorResponse(resp *http.Response) error {
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("HTTP %d: failed to read error response body: %w", resp.StatusCode, err)
+// isIdempotent reports whether a request with method can be sent again without risk of applying it twice.
+func isIdempotent(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return true
 	}
+	return false
+}
 
-	var errResp ErrorResponse
-	if err := json.Unmarshal(body, &errResp); err != nil {
-		// Response is not JSON (e.g. HTML error page from auth failure or wrong URL)
-		snippet := string(body)
-		if len(snippet) > 200 {
-			snippet = snippet[:200] + "..."
+// shouldRetry reports whether a response with status to a request with method is retried: idempotent methods on 429, 500, 502, 503 and 504, everything else (POST) only on 429.
+func shouldRetry(method string, status int) bool {
+	if status == http.StatusTooManyRequests {
+		return true
+	}
+	if !isIdempotent(method) {
+		return false
+	}
+	switch status {
+	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
+}
+
+// backoff returns the delay before retry number attempt (1-based): backoffBase doubling up to maxBackoff, with ±20% jitter.
+func (c *Client) backoff(attempt int) time.Duration {
+	base := c.backoffBase
+	if base <= 0 {
+		base = initialBackoff
+	}
+	d := maxBackoff
+	if shift := attempt - 1; shift < 16 {
+		d = min(base<<shift, maxBackoff)
+	}
+	jitter := 1 - backoffJitter + 2*backoffJitter*rand.Float64()
+	return time.Duration(float64(d) * jitter)
+}
+
+// retryDelay picks the wait before retrying resp. A parseable Retry-After on a 429 is honored as long as it ends before ctx's deadline, otherwise errRetryAfterPastDeadline is returned; everything else uses backoff.
+func (c *Client) retryDelay(ctx context.Context, resp *http.Response, attempt int) (time.Duration, error) {
+	if resp.StatusCode == http.StatusTooManyRequests {
+		if d, err := parseRetryAfter(resp.Header.Get("Retry-After")); err == nil {
+			if deadline, ok := ctx.Deadline(); ok && time.Now().Add(d).After(deadline) {
+				return 0, fmt.Errorf("%w: Retry-After of %v", errRetryAfterPastDeadline, d)
+			}
+			return d, nil
 		}
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, snippet)
 	}
-
-	if len(errResp.Errors) > 0 {
-		e := errResp.Errors[0]
-		return fmt.Errorf("%s: %s (code: %s, status: %s, id: %s)",
-			e.Title, e.Detail, e.Code, e.Status, e.ID)
-	}
-
-	return fmt.Errorf("unknown error occurred with status %d", resp.StatusCode)
+	return c.backoff(attempt), nil
 }
 
-// isRetryableStatus reports whether the HTTP status code is eligible for retry.
-func isRetryableStatus(code int) bool {
-	return code == http.StatusTooManyRequests ||
-		code == http.StatusBadGateway ||
-		code == http.StatusServiceUnavailable ||
-		code == http.StatusGatewayTimeout
+// waitForRateLimit blocks until the shared limiter allows another request or ctx is done.
+func (c *Client) waitForRateLimit(ctx context.Context) error {
+	if c.limiter == nil {
+		return nil
+	}
+	return c.limiter.Wait(ctx)
 }
 
-// doRequest performs an authenticated HTTP request with automatic retry for
-// rate-limit (429) and server error (502, 503, 504) responses.
+// bufferResponse reads and closes resp.Body, logs the response, and replaces the body with an in-memory copy so callers can still read it.
+func (c *Client) bufferResponse(ctx context.Context, resp *http.Response) error {
+	if resp.Body == nil {
+		return nil
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		return fmt.Errorf("failed to read response body: %w", err)
+	}
+	if c.logger != nil {
+		c.logger.LogResponse(ctx, resp.StatusCode, resp.Header, body)
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	return nil
+}
+
+/*
+doRequest sends req with a bearer token from the token source, waiting on the shared rate limiter before every attempt.
+
+Idempotent methods are retried on 429, 500, 502, 503, 504 and transport errors, POST only on 429, up to maxRetries times with the delay from retryDelay. Once retries run out, or a Retry-After would pass ctx's deadline, the last response is returned as an error wrapping its *APIError.
+
+A 401 drops the cached token and the request is sent once more with a fresh one; a second 401 is returned to the caller like any other response.
+
+Rate limiting and retries live here rather than in the HTTP transport so the token request, which shares the *http.Client, is not throttled or retried by API policy.
+*/
 func (c *Client) doRequest(ctx context.Context, req *http.Request) (*http.Response, error) {
 	var requestBody []byte
 	if req.Body != nil {
@@ -235,13 +308,16 @@ func (c *Client) doRequest(ctx context.Context, req *http.Request) (*http.Respon
 			return nil, fmt.Errorf("failed to read request body: %w", err)
 		}
 		_ = req.Body.Close()
-		req.Body = io.NopCloser(bytes.NewBuffer(requestBody))
 	}
 
-	attempts := 0
+	retries := 0
+	refreshedToken := false
 
 	for {
 		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if err := c.waitForRateLimit(ctx); err != nil {
 			return nil, err
 		}
 
@@ -258,8 +334,10 @@ func (c *Client) doRequest(ctx context.Context, req *http.Request) (*http.Respon
 			c.logger.LogRequest(ctx, req.Method, req.URL.String(), logBody)
 		}
 
+		var token *oauth2.Token
 		if c.tokenSource != nil {
-			token, err := c.tokenSource.Token(req.Context())
+			var err error
+			token, err = c.tokenSource.Token(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("authentication failed: %w", err)
 			}
@@ -268,61 +346,62 @@ func (c *Client) doRequest(ctx context.Context, req *http.Request) (*http.Respon
 
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
-			return nil, err
+			if ctx.Err() != nil || !isIdempotent(req.Method) || retries >= maxRetries {
+				return nil, err
+			}
+			retries++
+			delay := c.backoff(retries)
+			c.logRetry(ctx, map[string]any{"error": "transport error", "delay_secs": delay.Seconds(), "attempt": retries})
+			if err := waitWithContext(ctx, delay); err != nil {
+				return nil, err
+			}
+			continue
 		}
 
-		if !isRetryableStatus(resp.StatusCode) {
-			if c.logger != nil && resp.Body != nil {
-				responseBody, err := io.ReadAll(resp.Body)
-				if err != nil {
-					return nil, fmt.Errorf("failed to read response body: %w", err)
+		if resp.StatusCode == http.StatusUnauthorized && token != nil && !refreshedToken {
+			if err := c.bufferResponse(ctx, resp); err != nil {
+				return nil, err
+			}
+			c.tokenSource.invalidate(token)
+			refreshedToken = true
+			if c.logger != nil {
+				c.logger.LogAuth(ctx, "Access token rejected, retrying once with a new token", nil)
+			}
+			continue
+		}
+
+		if !shouldRetry(req.Method, resp.StatusCode) {
+			if c.logger != nil {
+				if err := c.bufferResponse(ctx, resp); err != nil {
+					return nil, err
 				}
-				_ = resp.Body.Close()
-				c.logger.LogResponse(ctx, resp.StatusCode, resp.Header, responseBody)
-				resp.Body = io.NopCloser(bytes.NewBuffer(responseBody))
 			}
 			return resp, nil
 		}
 
-		if resp.Body != nil {
-			if c.logger != nil {
-				responseBody, _ := io.ReadAll(resp.Body)
-				c.logger.LogResponse(ctx, resp.StatusCode, resp.Header, responseBody)
-			} else {
-				_, _ = io.Copy(io.Discard, resp.Body)
-			}
-			_ = resp.Body.Close()
+		if err := c.bufferResponse(ctx, resp); err != nil {
+			return nil, err
 		}
 
-		attempts++
-		if attempts >= maxRetries {
-			return nil, fmt.Errorf("received HTTP %d after %d retries", resp.StatusCode, attempts)
+		if retries >= maxRetries {
+			return nil, fmt.Errorf("giving up after %d retries: %w", retries, c.handleErrorResponse(resp))
 		}
 
-		var delay time.Duration
-		if resp.StatusCode == http.StatusTooManyRequests {
-			retryAfter, parseErr := parseRetryAfter(resp.Header.Get("Retry-After"))
-			if parseErr != nil {
-				return nil, fmt.Errorf("received 429 Too Many Requests: %w", parseErr)
-			}
-			if retryAfter > maxRetryAfterDuration {
-				return nil, fmt.Errorf("received 429 Too Many Requests with Retry-After of %v", retryAfter)
-			}
-			delay = retryAfter
-		} else {
-			delay = min(initialBackoff*(1<<(attempts-1)), maxBackoff)
+		delay, err := c.retryDelay(ctx, resp, retries+1)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", err, c.handleErrorResponse(resp))
 		}
-
-		if c.logger != nil {
-			c.logger.LogAuth(ctx, "Retrying after transient error", map[string]any{
-				"status_code": resp.StatusCode,
-				"delay_secs":  delay.Seconds(),
-				"attempt":     attempts,
-			})
-		}
+		retries++
+		c.logRetry(ctx, map[string]any{"status_code": resp.StatusCode, "delay_secs": delay.Seconds(), "attempt": retries})
 		if err := waitWithContext(ctx, delay); err != nil {
 			return nil, err
 		}
+	}
+}
+
+func (c *Client) logRetry(ctx context.Context, fields map[string]any) {
+	if c.logger != nil {
+		c.logger.LogAuth(ctx, "Retrying after transient error", fields)
 	}
 }
 

@@ -209,7 +209,7 @@ func (c *Client) GetOrgDevicesBySerialNumbers(ctx context.Context, serials []str
 
 // GetOrgDevice retrieves a single organization device by its ID.
 func (c *Client) GetOrgDevice(ctx context.Context, id string, queryParams url.Values) (*OrgDevice, error) {
-	baseURL := fmt.Sprintf("%s/v1/orgDevices/%s", c.baseURL, id)
+	baseURL := fmt.Sprintf("%s/v1/orgDevices/%s", c.baseURL, url.PathEscape(id))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}
@@ -242,7 +242,7 @@ func (c *Client) GetOrgDevice(ctx context.Context, id string, queryParams url.Va
 // GetOrgDeviceAssignedServerID retrieves the MDM server ID assigned to a specific device.
 func (c *Client) GetOrgDeviceAssignedServerID(ctx context.Context, deviceID string) (*Data, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		fmt.Sprintf("%s/v1/orgDevices/%s/relationships/assignedServer", c.baseURL, deviceID), nil)
+		fmt.Sprintf("%s/v1/orgDevices/%s/relationships/assignedServer", c.baseURL, url.PathEscape(deviceID)), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +269,7 @@ func (c *Client) GetOrgDeviceAssignedServerID(ctx context.Context, deviceID stri
 
 // GetOrgDeviceAssignedServer retrieves the MDM server assigned to a specific device.
 func (c *Client) GetOrgDeviceAssignedServer(ctx context.Context, deviceID string, queryParams url.Values) (*MdmServer, error) {
-	baseURL := fmt.Sprintf("%s/v1/orgDevices/%s/assignedServer", c.baseURL, deviceID)
+	baseURL := fmt.Sprintf("%s/v1/orgDevices/%s/assignedServer", c.baseURL, url.PathEscape(deviceID))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}
@@ -310,7 +310,7 @@ func (c *Client) GetOrgDeviceAppleCareCoverage(ctx context.Context, deviceID str
 			return nil, err
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-			fmt.Sprintf("%s/v1/orgDevices/%s/appleCareCoverage", c.baseURL, deviceID), nil)
+			fmt.Sprintf("%s/v1/orgDevices/%s/appleCareCoverage", c.baseURL, url.PathEscape(deviceID)), nil)
 		if err != nil {
 			return nil, err
 		}

@@ -8,13 +8,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func newTestClient(t *testing.T, server *httptest.Server) *Client {
 	t.Helper()
 	return &Client{
-		httpClient: &http.Client{},
-		baseURL:    server.URL,
+		httpClient:  &http.Client{},
+		baseURL:     server.URL,
+		backoffBase: time.Millisecond,
 	}
 }
 

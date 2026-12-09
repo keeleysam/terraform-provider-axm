@@ -62,6 +62,7 @@ provider "axm" {
 
 - `client_id` (String) Client ID for Apple Business and School Manager authentication. Can also be set via the AXM_CLIENT_ID environment variable.
 - `key_id` (String) Key ID for the private key. Can also be set via the AXM_KEY_ID environment variable.
+- `max_requests_per_second` (Number) Maximum number of API requests per second the provider sends, shared across all of Terraform's parallel operations. Apple does not document its limits, so the default of 10 is conservative. Rate limited responses (HTTP 429) are retried with backoff, as are transient server errors on requests that are safe to repeat. Can also be set via the AXM_MAX_REQUESTS_PER_SECOND environment variable.
 - `private_key` (String, Sensitive) Contents of the private key downloaded from Apple Business or School Manager. Can also be set via the AXM_PRIVATE_KEY environment variable.
 - `scope` (String) API scope to use. Valid values are 'business.api' or 'school.api'. Can also be set via the AXM_SCOPE environment variable.
 - `team_id` (String) Team ID for Apple Business and School Manager authentication. If not specified, client_id will be used. Can also be set via the AXM_TEAM_ID environment variable.

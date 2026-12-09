@@ -118,7 +118,7 @@ func (c *Client) GetOrganizationalUnits(ctx context.Context, queryParams url.Val
 
 // GetOrganizationalUnit retrieves a single organizational unit by ID.
 func (c *Client) GetOrganizationalUnit(ctx context.Context, id string, queryParams url.Values) (*OrganizationalUnit, error) {
-	baseURL := fmt.Sprintf("%s/v1/organizationalUnits/%s", c.baseURL, id)
+	baseURL := fmt.Sprintf("%s/v1/organizationalUnits/%s", c.baseURL, url.PathEscape(id))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}
@@ -159,7 +159,7 @@ func (c *Client) GetOrganizationalUnitUserIDs(ctx context.Context, ouID string) 
 			return nil, err
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-			fmt.Sprintf("%s/v1/organizationalUnits/%s/relationships/users", c.baseURL, ouID), nil)
+			fmt.Sprintf("%s/v1/organizationalUnits/%s/relationships/users", c.baseURL, url.PathEscape(ouID)), nil)
 		if err != nil {
 			return nil, err
 		}

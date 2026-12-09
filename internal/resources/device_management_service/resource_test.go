@@ -451,7 +451,7 @@ func testAccCheckDeviceManagementServiceDestroyed(s *terraform.State) error {
 		}
 		if _, err := c.GetDeviceManagementService(context.Background(), rs.Primary.ID, nil); err == nil {
 			return fmt.Errorf("device management service %s still exists", rs.Primary.ID)
-		} else if !strings.Contains(err.Error(), "NOT_FOUND") {
+		} else if !client.IsNotFound(err) {
 			return fmt.Errorf("unexpected error checking device management service %s: %w", rs.Primary.ID, err)
 		}
 	}

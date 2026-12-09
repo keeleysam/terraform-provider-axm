@@ -6,7 +6,6 @@ package webhook
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -99,7 +98,7 @@ func (r *WebhookResource) Read(ctx context.Context, req resource.ReadRequest, re
 
 	webhook, err := r.client.GetWebhook(readCtx, state.ID.ValueString())
 	if err != nil {
-		if strings.Contains(err.Error(), "NOT_FOUND") {
+		if client.IsNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -223,7 +222,7 @@ func (r *WebhookResource) Delete(ctx context.Context, req resource.DeleteRequest
 	defer cancel()
 
 	if err := r.client.DeleteWebhook(deleteCtx, state.ID.ValueString()); err != nil {
-		if strings.Contains(err.Error(), "NOT_FOUND") {
+		if client.IsNotFound(err) {
 			return
 		}
 		resp.Diagnostics.AddError("Failed to delete Webhook", err.Error())

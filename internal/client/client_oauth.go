@@ -104,6 +104,15 @@ func (s *appleTokenSource) Token(ctx context.Context) (*oauth2.Token, error) {
 	return token, nil
 }
 
+// invalidate drops the cached token if it is still stale, so the next Token call fetches a new one. Comparing against the token the caller used means concurrent 401s for the same token cause only one refresh.
+func (s *appleTokenSource) invalidate(stale *oauth2.Token) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.token == stale {
+		s.token = nil
+	}
+}
+
 // fetchToken signs a new client assertion and exchanges it for an access token. The caller must hold s.mu.
 func (s *appleTokenSource) fetchToken(ctx context.Context) (*oauth2.Token, error) {
 	if s.logger != nil {

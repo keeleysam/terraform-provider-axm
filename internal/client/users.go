@@ -146,7 +146,7 @@ func (c *Client) GetUsers(ctx context.Context, queryParams url.Values) ([]User, 
 
 // GetUser retrieves a single user by ID.
 func (c *Client) GetUser(ctx context.Context, id string, queryParams url.Values) (*User, error) {
-	baseURL := fmt.Sprintf("%s/v1/users/%s", c.baseURL, id)
+	baseURL := fmt.Sprintf("%s/v1/users/%s", c.baseURL, url.PathEscape(id))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}

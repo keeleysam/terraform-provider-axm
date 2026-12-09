@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -136,63 +135,12 @@ type BlueprintRelationshipRequest struct {
 
 // GetBlueprints retrieves all Blueprints in the organization.
 func (c *Client) GetBlueprints(ctx context.Context, queryParams url.Values) ([]Blueprint, error) {
-	var allBlueprints []Blueprint
-	nextCursor := ""
-	limit := 1000
-
-	for {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-			fmt.Sprintf("%s/v1/blueprints", c.baseURL), nil)
-		if err != nil {
-			return nil, err
-		}
-		params := make(url.Values)
-		maps.Copy(params, queryParams)
-		params.Set("limit", strconv.Itoa(limit))
-		if nextCursor != "" {
-			params.Set("cursor", nextCursor)
-		}
-		req.URL.RawQuery = params.Encode()
-		req.Header.Set("Accept", "application/json")
-
-		resp, err := c.doRequest(ctx, req)
-		if err != nil {
-			return nil, err
-		}
-
-		if err := func() error {
-			defer func() { _ = resp.Body.Close() }()
-
-			if resp.StatusCode != http.StatusOK {
-				return c.handleErrorResponse(resp)
-			}
-
-			var response BlueprintsResponse
-			if err := json.UnmarshalRead(resp.Body, &response); err != nil {
-				return fmt.Errorf("failed to decode response JSON: %w", err)
-			}
-
-			allBlueprints = append(allBlueprints, response.Data...)
-			nextCursor = response.Meta.Paging.NextCursor
-			return nil
-		}(); err != nil {
-			return nil, err
-		}
-
-		if nextCursor == "" {
-			break
-		}
-	}
-
-	return allBlueprints, nil
+	return listAll[Blueprint](ctx, c, "/v1/blueprints", queryParams)
 }
 
 // GetBlueprint retrieves a single Blueprint by ID.
 func (c *Client) GetBlueprint(ctx context.Context, id string, queryParams url.Values) (*Blueprint, error) {
-	baseURL := fmt.Sprintf("%s/v1/blueprints/%s", c.baseURL, id)
+	baseURL := fmt.Sprintf("%s/v1/blueprints/%s", c.baseURL, url.PathEscape(id))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}
@@ -264,7 +212,7 @@ func (c *Client) UpdateBlueprint(ctx context.Context, request BlueprintUpdateReq
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPatch,
-		fmt.Sprintf("%s/v1/blueprints/%s", c.baseURL, request.Data.ID), bytes.NewReader(jsonData))
+		fmt.Sprintf("%s/v1/blueprints/%s", c.baseURL, url.PathEscape(request.Data.ID)), bytes.NewReader(jsonData))
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +241,7 @@ func (c *Client) UpdateBlueprint(ctx context.Context, request BlueprintUpdateReq
 // DeleteBlueprint deletes a Blueprint by ID.
 func (c *Client) DeleteBlueprint(ctx context.Context, id string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete,
-		fmt.Sprintf("%s/v1/blueprints/%s", c.baseURL, id), nil)
+		fmt.Sprintf("%s/v1/blueprints/%s", c.baseURL, url.PathEscape(id)), nil)
 	if err != nil {
 		return err
 	}
@@ -324,7 +272,7 @@ func (c *Client) GetBlueprintRelationshipIDs(ctx context.Context, blueprintID, r
 			return nil, err
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-			fmt.Sprintf("%s/v1/blueprints/%s/relationships/%s", c.baseURL, blueprintID, relationship), nil)
+			fmt.Sprintf("%s/v1/blueprints/%s/relationships/%s", c.baseURL, url.PathEscape(blueprintID), url.PathEscape(relationship)), nil)
 		if err != nil {
 			return nil, err
 		}
@@ -395,7 +343,7 @@ func (c *Client) UpdateBlueprintRelationship(ctx context.Context, blueprintID, r
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method,
-		fmt.Sprintf("%s/v1/blueprints/%s/relationships/%s", c.baseURL, blueprintID, relationship), bytes.NewReader(jsonData))
+		fmt.Sprintf("%s/v1/blueprints/%s/relationships/%s", c.baseURL, url.PathEscape(blueprintID), url.PathEscape(relationship)), bytes.NewReader(jsonData))
 	if err != nil {
 		return err
 	}

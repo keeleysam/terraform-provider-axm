@@ -29,7 +29,7 @@ A Terraform provider for the Apple School & Business Manager API, built on
 ## Provider auth
 
 Configurable via provider block attributes or env vars:
-`AXM_TEAM_ID`, `AXM_CLIENT_ID`, `AXM_KEY_ID`, `AXM_PRIVATE_KEY`, `AXM_SCOPE`
+`AXM_TEAM_ID`, `AXM_CLIENT_ID`, `AXM_KEY_ID`, `AXM_PRIVATE_KEY`, `AXM_SCOPE`, `AXM_MAX_REQUESTS_PER_SECOND`
 (`scope` defaults to `business.api`; valid: `business.api`, `school.api`)
 
 For tests only (not user-facing): `AXM_API_BASE_URL` overrides the scope's API base URL and `AXM_TOKEN_URL` overrides Apple's OAuth token endpoint, so the provider can run against a local fake.
@@ -37,8 +37,11 @@ For tests only (not user-facing): `AXM_API_BASE_URL` overrides the scope's API b
 ## API rate limits & retry
 
 - GET: ~20 req/min, POST: ~10 req/hr (undocumented by Apple)
-- On HTTP 429: reads `Retry-After` header. If ≤60s, waits and retries (up to 5). If >60s, returns error.
-- Server errors (502/503/504) retry with exponential backoff (2s–30s, 5 attempts).
+- One rate limiter per client, shared by all requests: `max_requests_per_second` / `AXM_MAX_REQUESTS_PER_SECOND`, default 10 (burst 10, starting empty). The token request is not rate limited.
+- GET, PUT, PATCH and DELETE retry on 429, 500, 502, 503, 504 and transport errors; POST retries only on 429. Up to 5 retries.
+- Backoff is 2s doubling to 30s with ±20% jitter. On 429, `Retry-After` is honored unless it would pass the request context's deadline, in which case the error is returned at once.
+- A 401 drops the cached access token and retries once with a fresh one.
+- Non-2xx responses become `*client.APIError`; check 404 and 409 with `client.IsNotFound` / `client.IsConflict`, never by matching error strings.
 
 ## Testing
 

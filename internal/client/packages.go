@@ -104,7 +104,7 @@ func (c *Client) GetPackages(ctx context.Context, queryParams url.Values) ([]Pac
 
 // GetPackage retrieves a single package by ID.
 func (c *Client) GetPackage(ctx context.Context, id string, queryParams url.Values) (*Package, error) {
-	baseURL := fmt.Sprintf("%s/v1/packages/%s", c.baseURL, id)
+	baseURL := fmt.Sprintf("%s/v1/packages/%s", c.baseURL, url.PathEscape(id))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}

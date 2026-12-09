@@ -5,7 +5,6 @@ package device_management_service
 
 import (
 	"context"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -216,7 +215,7 @@ func (r *DeviceManagementServiceResource) Read(ctx context.Context, req resource
 
 	srv, err := r.client.GetDeviceManagementService(readCtx, data.ID.ValueString(), nil)
 	if err != nil {
-		if strings.Contains(err.Error(), "NOT_FOUND") {
+		if client.IsNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -493,7 +492,7 @@ func (r *DeviceManagementServiceResource) Delete(ctx context.Context, req resour
 	// GET the server first — confirms it exists and reveals current family assignments.
 	srv, err := r.client.GetDeviceManagementService(deleteCtx, data.ID.ValueString(), nil)
 	if err != nil {
-		if strings.Contains(err.Error(), "NOT_FOUND") {
+		if client.IsNotFound(err) {
 			return
 		}
 		resp.Diagnostics.AddError("Failed to read MDM server before deletion", err.Error())
@@ -543,7 +542,7 @@ func (r *DeviceManagementServiceResource) Delete(ctx context.Context, req resour
 	}
 
 	if err := r.client.DeleteDeviceManagementService(deleteCtx, data.ID.ValueString()); err != nil {
-		if strings.Contains(err.Error(), "NOT_FOUND") {
+		if client.IsNotFound(err) {
 			return
 		}
 		resp.Diagnostics.AddError("Failed to delete MDM server", err.Error())

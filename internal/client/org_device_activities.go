@@ -196,7 +196,7 @@ func (c *Client) postOrgDeviceActivity(ctx context.Context, activityType string,
 
 // GetOrgDeviceActivity retrieves information about a specific organization device activity.
 func (c *Client) GetOrgDeviceActivity(ctx context.Context, activityID string, queryParams url.Values) (*OrgDeviceActivity, error) {
-	baseURL := fmt.Sprintf("%s/v1/orgDeviceActivities/%s", c.baseURL, activityID)
+	baseURL := fmt.Sprintf("%s/v1/orgDeviceActivities/%s", c.baseURL, url.PathEscape(activityID))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}

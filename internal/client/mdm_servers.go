@@ -215,7 +215,7 @@ func (c *Client) GetDeviceManagementServiceSerialNumbers(ctx context.Context, se
 		}
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-			fmt.Sprintf("%s/v1/mdmServers/%s/relationships/devices", c.baseURL, serverID), nil)
+			fmt.Sprintf("%s/v1/mdmServers/%s/relationships/devices", c.baseURL, url.PathEscape(serverID)), nil)
 		if err != nil {
 			return nil, err
 		}
@@ -273,7 +273,7 @@ func (c *Client) GetDeviceManagementService(ctx context.Context, id string, quer
 	}
 	queryParams.Set("fields[mdmServers]", mdmServersFields)
 
-	baseURL := fmt.Sprintf("%s/v1/mdmServers/%s", c.baseURL, id)
+	baseURL := fmt.Sprintf("%s/v1/mdmServers/%s", c.baseURL, url.PathEscape(id))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}
@@ -343,7 +343,7 @@ func (c *Client) UpdateDeviceManagementService(ctx context.Context, request MdmS
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPatch,
-		fmt.Sprintf("%s/v1/mdmServers/%s", c.baseURL, request.Data.ID), bytes.NewReader(jsonData))
+		fmt.Sprintf("%s/v1/mdmServers/%s", c.baseURL, url.PathEscape(request.Data.ID)), bytes.NewReader(jsonData))
 	if err != nil {
 		return nil, err
 	}
@@ -387,7 +387,7 @@ func (c *Client) ClearDeviceManagementServiceDefaultFamilies(ctx context.Context
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPatch,
-		fmt.Sprintf("%s/v1/mdmServers/%s", c.baseURL, id), bytes.NewReader(jsonData))
+		fmt.Sprintf("%s/v1/mdmServers/%s", c.baseURL, url.PathEscape(id)), bytes.NewReader(jsonData))
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +415,7 @@ func (c *Client) ClearDeviceManagementServiceDefaultFamilies(ctx context.Context
 // DeleteDeviceManagementService deletes a device management service by ID.
 func (c *Client) DeleteDeviceManagementService(ctx context.Context, id string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete,
-		fmt.Sprintf("%s/v1/mdmServers/%s", c.baseURL, id), nil)
+		fmt.Sprintf("%s/v1/mdmServers/%s", c.baseURL, url.PathEscape(id)), nil)
 	if err != nil {
 		return err
 	}

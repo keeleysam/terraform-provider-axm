@@ -6,11 +6,14 @@ package provider
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
+	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/list"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -56,6 +59,9 @@ const (
 	envPrivateKey = "AXM_PRIVATE_KEY"
 	envScope      = "AXM_SCOPE"
 
+	envMaxRequestsPerSecond     = "AXM_MAX_REQUESTS_PER_SECOND"
+	defaultMaxRequestsPerSecond = 10
+
 	// AXM_API_BASE_URL replaces the base URL chosen from the scope and AXM_TOKEN_URL replaces Apple's OAuth token endpoint, so tests can point the provider at a local fake of the Apple API.
 	// Both are for tests and contributors only and are not documented for users.
 	envAPIBaseURL = "AXM_API_BASE_URL"
@@ -79,6 +85,8 @@ type AxmProviderModel struct {
 	KeyID      types.String `tfsdk:"key_id"`
 	PrivateKey types.String `tfsdk:"private_key"`
 	Scope      types.String `tfsdk:"scope"`
+
+	MaxRequestsPerSecond types.Float64 `tfsdk:"max_requests_per_second"`
 }
 
 func (p *AxmProvider) Metadata(ctx context.Context, req provider.MetadataRequest, resp *provider.MetadataResponse) {
@@ -132,6 +140,10 @@ func (p *AxmProvider) Schema(ctx context.Context, req provider.SchemaRequest, re
 				Validators: []validator.String{
 					stringvalidator.OneOf("business.api", "school.api"),
 				},
+			},
+			"max_requests_per_second": schema.Float64Attribute{
+				Optional:    true,
+				Description: "Maximum number of API requests per second the provider sends, shared across all of Terraform's parallel operations. Apple does not document its limits, so the default of 10 is conservative. Rate limited responses (HTTP 429) are retried with backoff, as are transient server errors on requests that are safe to repeat. Can also be set via the AXM_MAX_REQUESTS_PER_SECOND environment variable.",
 			},
 		},
 	}
@@ -190,6 +202,11 @@ func (p *AxmProvider) Configure(ctx context.Context, req provider.ConfigureReque
 		)
 	}
 
+	requestsPerSecond, err := resolveRequestsPerSecond(data.MaxRequestsPerSecond)
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("max_requests_per_second"), "Invalid Max Requests Per Second", err.Error())
+	}
+
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -224,6 +241,8 @@ func (p *AxmProvider) Configure(ctx context.Context, req provider.ConfigureReque
 		KeyID:      keyID,
 		Scope:      scope,
 		PrivateKey: privateKey,
+
+		RequestsPerSecond: requestsPerSecond,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("AXM Client Init Failed", err.Error())
@@ -307,6 +326,25 @@ func New(version string) func() provider.Provider {
 			version: version,
 		}
 	}
+}
+
+// resolveRequestsPerSecond returns max_requests_per_second from the configuration, else from AXM_MAX_REQUESTS_PER_SECOND, else the default of 10. The value must be a positive, finite number.
+func resolveRequestsPerSecond(configured types.Float64) (float64, error) {
+	if !configured.IsNull() && !configured.IsUnknown() {
+		v := configured.ValueFloat64()
+		if !(v > 0) || math.IsInf(v, 0) {
+			return 0, fmt.Errorf("max_requests_per_second must be a positive number, got %v", v)
+		}
+		return v, nil
+	}
+	if s := getenv(envMaxRequestsPerSecond); s != "" {
+		v, err := strconv.ParseFloat(s, 64)
+		if err != nil || !(v > 0) || math.IsInf(v, 0) {
+			return 0, fmt.Errorf("%s must be a positive number, got %q", envMaxRequestsPerSecond, s)
+		}
+		return v, nil
+	}
+	return defaultMaxRequestsPerSecond, nil
 }
 
 // getenv is a helper to get an environment variable, returns empty string if not set.

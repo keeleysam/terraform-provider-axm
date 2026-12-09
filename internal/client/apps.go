@@ -116,7 +116,7 @@ func (c *Client) GetApps(ctx context.Context, queryParams url.Values) ([]App, er
 
 // GetApp retrieves a single app by ID.
 func (c *Client) GetApp(ctx context.Context, id string, queryParams url.Values) (*App, error) {
-	baseURL := fmt.Sprintf("%s/v1/apps/%s", c.baseURL, id)
+	baseURL := fmt.Sprintf("%s/v1/apps/%s", c.baseURL, url.PathEscape(id))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}

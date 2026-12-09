@@ -136,7 +136,7 @@ func (c *Client) GetUserGroups(ctx context.Context, queryParams url.Values) ([]U
 
 // GetUserGroup retrieves a single user group by ID.
 func (c *Client) GetUserGroup(ctx context.Context, id string, queryParams url.Values) (*UserGroup, error) {
-	baseURL := fmt.Sprintf("%s/v1/userGroups/%s", c.baseURL, id)
+	baseURL := fmt.Sprintf("%s/v1/userGroups/%s", c.baseURL, url.PathEscape(id))
 	if len(queryParams) > 0 {
 		baseURL += "?" + queryParams.Encode()
 	}
@@ -177,7 +177,7 @@ func (c *Client) GetUserGroupUserIDs(ctx context.Context, groupID string) ([]str
 			return nil, err
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-			fmt.Sprintf("%s/v1/userGroups/%s/relationships/users", c.baseURL, groupID), nil)
+			fmt.Sprintf("%s/v1/userGroups/%s/relationships/users", c.baseURL, url.PathEscape(groupID)), nil)
 		if err != nil {
 			return nil, err
 		}
