@@ -45,6 +45,7 @@ func TestMdmDevicesDataSourceSchema(t *testing.T) {
 
 	expectedNestedAttrs := []string{
 		"id", "type", "device_name", "enrolled_user_id", "product_family", "serial_number",
+		"model", "device_capacity", "installed_app_count",
 	}
 	for _, name := range expectedNestedAttrs {
 		attr, ok := listAttr.NestedObject.Attributes[name]
@@ -77,6 +78,12 @@ func TestMdmDevicesDataSource_ListAttributes(t *testing.T) {
 	}
 
 	for name, attr := range listAttr.NestedObject.Attributes {
+		if name == "installed_app_count" {
+			if _, ok := attr.(dsschema.Int64Attribute); !ok {
+				t.Errorf("expected nested attribute %q to be Int64Attribute", name)
+			}
+			continue
+		}
 		if _, ok := attr.(dsschema.StringAttribute); !ok {
 			t.Errorf("expected nested attribute %q to be StringAttribute", name)
 		}

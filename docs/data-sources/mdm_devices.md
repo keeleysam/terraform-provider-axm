@@ -3,20 +3,54 @@
 page_title: "axm_mdm_devices Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Get a list of devices enrolled in Apple Device Management service.
+  Get a list of devices enrolled in Apple Device Management service, optionally narrowed with filters. Filters combine with AND.
 ---
 
 # axm_mdm_devices (Data Source)
 
-Get a list of devices enrolled in Apple Device Management service.
+Get a list of devices enrolled in Apple Device Management service, optionally narrowed with filters. Filters combine with AND.
 
 ## Example Usage
 
 ```terraform
+# Every device enrolled in Apple's built-in device management.
 data "axm_mdm_devices" "all" {}
 
 output "all" {
   value = data.axm_mdm_devices.all
+}
+
+# Filters combine with AND. This returns supervised Apple silicon Macs on macOS 15 or later.
+data "axm_mdm_devices" "current_macs" {
+  platform         = ["PLATFORM_MACOS"]
+  is_supervised    = true
+  is_apple_silicon = true
+
+  os_version_range = {
+    gte = "15.0"
+  }
+}
+
+# Several values match with OR. This returns iPhones and iPads that checked in this year.
+data "axm_mdm_devices" "active_phones_and_tablets" {
+  product_family = ["PRODUCT_FAMILY_IPHONE", "PRODUCT_FAMILY_IPAD"]
+
+  last_check_in = {
+    gte = "2025-01-01T00:00:00Z"
+  }
+}
+
+# Devices with Safari 17 or older installed that are short of free storage.
+data "axm_mdm_devices" "needs_attention" {
+  bundle_id = ["com.apple.Safari"]
+
+  app_version_range = {
+    lt = "18"
+  }
+
+  available_device_capacity_in_bytes = {
+    lt = 10000000000
+  }
 }
 ```
 
@@ -25,12 +59,105 @@ output "all" {
 
 ### Optional
 
+- `app_name` (Set of String) Only return devices with an app installed that has one of these names.
+- `app_version` (Set of String) Only return devices with an app installed that has exactly one of these versions.
+- `app_version_range` (Attributes) Only return devices with an app installed whose version is within this range. At least one bound is required. Bounds are compared the way Apple compares the attribute, for example as dotted versions. (see [below for nested schema](#nestedatt--app_version_range))
+- `available_device_capacity_in_bytes` (Attributes) Only return devices whose available storage, in bytes, is within this range. At least one bound is required. Bounds are whole numbers. (see [below for nested schema](#nestedatt--available_device_capacity_in_bytes))
+- `build_version` (Set of String) Only return devices running these operating system build versions.
+- `bundle_id` (Set of String) Only return devices with an app installed that has one of these bundle identifiers. Combined with app_name, app_version and app_version_range, one installed app has to match all of them.
+- `device_capacity` (Set of String) Only return devices with these storage capacities, as Apple writes them, such as 512GB.
+- `device_capacity_in_bytes` (Attributes) Only return devices whose total storage, in bytes, is within this range. At least one bound is required. Bounds are whole numbers. (see [below for nested schema](#nestedatt--device_capacity_in_bytes))
+- `device_name` (Set of String) Only return devices with these names.
+- `enrollment_type` (Set of String) Only return devices with these enrollment types: ORGO, UAORGO or BYOD. Values are case-sensitive.
+- `is_apple_silicon` (Boolean) Only return devices that do (true) or do not (false) use Apple silicon.
+- `is_filevault_enabled` (Boolean) Only return devices with FileVault enabled (true) or disabled (false).
+- `is_firewall_enabled` (Boolean) Only return devices with the firewall enabled (true) or disabled (false).
+- `is_multi_user` (Boolean) Only return devices that are (true) or are not (false) in multi-user mode.
+- `is_supervised` (Boolean) Only return devices that are (true) or are not (false) supervised.
+- `is_system_integrity_protection_enabled` (Boolean) Only return devices with System Integrity Protection enabled (true) or disabled (false).
+- `last_check_in` (Attributes) Only return devices that last checked in within this range. At least one bound is required. Bounds are RFC 3339 timestamps such as 2025-01-01T00:00:00Z. (see [below for nested schema](#nestedatt--last_check_in))
+- `last_enrollment` (Attributes) Only return devices that last enrolled within this range. At least one bound is required. Bounds are RFC 3339 timestamps such as 2025-01-01T00:00:00Z. (see [below for nested schema](#nestedatt--last_enrollment))
+- `model` (Set of String) Only return devices with these model identifiers, such as Mac15,6. Apple separates several values with commas, so a model identifier that itself contains a comma is safest used on its own.
+- `model_name` (Set of String) Only return devices with these marketing model names, such as MacBook Pro.
+- `os_version` (Set of String) Only return devices running exactly these operating system versions.
+- `os_version_is_release` (Boolean) Only return devices whose operating system version is (true) or is not (false) a release version.
+- `os_version_range` (Attributes) Only return devices whose operating system version is within this range, compared as a version (so 9.3.5 is below 15.0). At least one bound is required. Bounds are compared the way Apple compares the attribute, for example as dotted versions. (see [below for nested schema](#nestedatt--os_version_range))
+- `platform` (Set of String) Only return devices on these platforms: PLATFORM_MACOS, PLATFORM_IOS, PLATFORM_TVOS or PLATFORM_VISIONOS.
+- `product_family` (Set of String) Only return devices of these product families: PRODUCT_FAMILY_UNKNOWN, PRODUCT_FAMILY_IPAD, PRODUCT_FAMILY_IPOD, PRODUCT_FAMILY_IPHONE, PRODUCT_FAMILY_APPLE_TV, PRODUCT_FAMILY_MAC, PRODUCT_FAMILY_WATCH or PRODUCT_FAMILY_VISION.
+- `serial_number` (Set of String) Only return devices with these serial numbers.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
+- `udid` (Set of String) Only return devices with these unique device identifiers (UDIDs).
 
 ### Read-Only
 
 - `devices` (Attributes List) List of MDM-enrolled devices. (see [below for nested schema](#nestedatt--devices))
-- `id` (String) Identifier of the data source.
+- `id` (String) Identifier of the data source: a hash of the filter values, so it is the same for the same filters.
+
+<a id="nestedatt--app_version_range"></a>
+### Nested Schema for `app_version_range`
+
+Optional:
+
+- `gt` (String) Match devices after this value (exclusive).
+- `gte` (String) Match devices at or after this value (inclusive).
+- `lt` (String) Match devices before this value (exclusive).
+- `lte` (String) Match devices at or before this value (inclusive).
+
+
+<a id="nestedatt--available_device_capacity_in_bytes"></a>
+### Nested Schema for `available_device_capacity_in_bytes`
+
+Optional:
+
+- `gt` (Number) Match devices after this value (exclusive).
+- `gte` (Number) Match devices at or after this value (inclusive).
+- `lt` (Number) Match devices before this value (exclusive).
+- `lte` (Number) Match devices at or before this value (inclusive).
+
+
+<a id="nestedatt--device_capacity_in_bytes"></a>
+### Nested Schema for `device_capacity_in_bytes`
+
+Optional:
+
+- `gt` (Number) Match devices after this value (exclusive).
+- `gte` (Number) Match devices at or after this value (inclusive).
+- `lt` (Number) Match devices before this value (exclusive).
+- `lte` (Number) Match devices at or before this value (inclusive).
+
+
+<a id="nestedatt--last_check_in"></a>
+### Nested Schema for `last_check_in`
+
+Optional:
+
+- `gt` (String) Match devices after this date and time (exclusive).
+- `gte` (String) Match devices at or after this date and time (inclusive).
+- `lt` (String) Match devices before this date and time (exclusive).
+- `lte` (String) Match devices at or before this date and time (inclusive).
+
+
+<a id="nestedatt--last_enrollment"></a>
+### Nested Schema for `last_enrollment`
+
+Optional:
+
+- `gt` (String) Match devices after this date and time (exclusive).
+- `gte` (String) Match devices at or after this date and time (inclusive).
+- `lt` (String) Match devices before this date and time (exclusive).
+- `lte` (String) Match devices at or before this date and time (inclusive).
+
+
+<a id="nestedatt--os_version_range"></a>
+### Nested Schema for `os_version_range`
+
+Optional:
+
+- `gt` (String) Match devices after this value (exclusive).
+- `gte` (String) Match devices at or after this value (inclusive).
+- `lt` (String) Match devices before this value (exclusive).
+- `lte` (String) Match devices at or before this value (inclusive).
+
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
@@ -49,8 +176,11 @@ Required:
 
 Read-Only:
 
+- `device_capacity` (String) The storage capacity of the device, as a human-readable string.
 - `device_name` (String) The name of the device.
 - `enrolled_user_id` (String) The unique identifier of the user enrolled with the device.
+- `installed_app_count` (Number) The number of apps installed on the device.
+- `model` (String) The model identifier of the device.
 - `product_family` (String) The product family of the device.
 - `serial_number` (String) The serial number of the device.
 - `type` (String) The type of the resource.

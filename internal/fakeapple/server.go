@@ -73,6 +73,9 @@ type Server struct {
 	orgDevices     map[string]*orgDevice
 	orgDeviceOrder []string
 
+	mdmDevices     map[string]*MdmDevice
+	mdmDeviceOrder []string
+
 	activities      map[string]*activity
 	activityOrder   []string
 	activityOutcome string
@@ -104,6 +107,7 @@ func New(t testing.TB) *Server {
 		tokens:          map[string]bool{},
 		mdmServers:      map[string]*mdmServer{},
 		orgDevices:      map[string]*orgDevice{},
+		mdmDevices:      map[string]*MdmDevice{},
 		activities:      map[string]*activity{},
 		blueprints:      map[string]*blueprint{},
 		configurations:  map[string]*configuration{},
@@ -136,6 +140,7 @@ func (s *Server) routeTable() []route {
 		[]route{{pattern: "POST " + tokenPath, handler: s.token, public: true}},
 		s.mdmServerRoutes(),
 		s.orgDeviceRoutes(),
+		s.mdmDeviceRoutes(),
 		s.activityRoutes(),
 		s.blueprintRoutes(),
 		s.configurationRoutes(),
