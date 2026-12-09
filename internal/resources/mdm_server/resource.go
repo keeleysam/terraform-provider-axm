@@ -53,6 +53,12 @@ const (
 // rotationWarning is shown when a plan sends a new certificate to an existing server.
 const rotationWarning = "Changing server_certificate_wo_version sends a new certificate, which immediately invalidates this server's current ADE token. Download a new token from Apple Business and upload it to your MDM afterwards."
 
+// unknownRotationWarning is shown when the version is unknown at plan time for a server whose state already holds one, so apply may rotate the certificate.
+const unknownRotationWarning = "server_certificate_wo_version is unknown until apply; if it changes, a new certificate is sent, which immediately invalidates this server's current ADE token. Download a new token from Apple Business and upload it to your MDM afterwards."
+
+// adoptionWarning is shown when a version is recorded for a server whose state has none (after an import or a move, or when the version is added back to config), which sends nothing.
+const adoptionWarning = "server_certificate_wo_version recorded without sending a certificate; bump it to rotate."
+
 var productFamilies = []string{
 	string(client.MdmServerProductFamilyAppleTV),
 	string(client.MdmServerProductFamilyIPad),
@@ -79,11 +85,11 @@ func (r *MdmServerResource) Metadata(ctx context.Context, req resource.MetadataR
 
 func (r *MdmServerResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages an MDM server (a device management service) in Apple Business Manager. Only the server itself is managed: device assignments belong to `axm_org_device_assigned_server`, and this resource never assigns or unassigns devices. Creating, updating and deleting servers requires the `business.api` scope.",
+		Description: "Manages an MDM server (a device management service) in Apple Business. Only the server itself is managed: device assignments belong to `axm_org_device_assigned_server`, and this resource never assigns or unassigns devices. Creating, updating and deleting servers requires `scope = \"business.api\"` (Apple Business only).\n\nDestroying the server fails while any device is assigned to it, however it was assigned (by Terraform, in Apple Business, by a default device type or by a blueprint). Unassign the devices first, for example by removing their `axm_org_device_assigned_server` resources. If the server is the default for any device type, destroy clears that first, so new devices of that type are no longer assigned to any server automatically.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The MDM server's ID.",
+				Description:   "The MDM server's ID, assigned by Apple.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"server_name": schema.StringAttribute{
@@ -100,7 +106,7 @@ func (r *MdmServerResource) Schema(ctx context.Context, req resource.SchemaReque
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
-				Description: "Device types for which this is the default MDM server: any of `APPLE_TV`, `IPAD`, `IPHONE`, `IPOD`, `MAC`, `VISION`, `WATCH`. When not set, the server's defaults are left as they are and never sent. An empty set clears them. A device type can be the default on one server only: to move one, remove it from the other server first and apply, then add it here.",
+				Description: "Device types for which this is the default MDM server, so that new devices of those types are assigned to it: any of `APPLE_TV`, `IPAD`, `IPHONE`, `IPOD`, `MAC`, `VISION`, `WATCH`. An empty set clears them. A device type can be the default on one server only: to move one, remove it from the other server first and apply, then add it here. When omitted, Terraform never sends or compares this value, so changes made in Apple Business are kept. This is not managed when omitted, unlike other fields on the server, because a device type can belong to one server only: clearing it from a server whose config leaves it out would change which server new devices are assigned to. Apple accepts this only on update, so at create the provider sets it with a second request after the server exists. If that request fails (for example because another server holds the device type), the server is still created, the apply shows a warning, and the next plan shows the change again.",
 				Validators: []validator.Set{
 					setvalidator.ValueStringsAre(stringvalidator.OneOf(productFamilies...)),
 				},
@@ -109,21 +115,21 @@ func (r *MdmServerResource) Schema(ctx context.Context, req resource.SchemaReque
 			"server_certificate_wo": schema.StringAttribute{
 				Optional:    true,
 				WriteOnly:   true,
-				Description: "The MDM server's public key certificate, which Apple uses to encrypt the server token: PEM text (for example Fleet's `GET /api/v1/fleet/mdm/apple/ab_public_key`), or base64 of a PEM or DER file. Required when creating a server. Write-only: it is sent when the server is created and when `server_certificate_wo_version` changes from a value already recorded in state, never otherwise. Sending a certificate, even the same one, immediately invalidates the server's current ADE token.",
+				Description: "The MDM server's public key certificate, which Apple uses to encrypt the server token: PEM text (for example Fleet's `GET /api/v1/fleet/mdm/apple/ab_public_key`), or base64 of a PEM or DER file. It must hold exactly one certificate and nothing else (no private key or chain); only that certificate is sent. Required when creating a server. Write-only: it is sent when the server is created and when `server_certificate_wo_version` changes from a value already recorded in state, never otherwise. Sending a certificate, even the same one, immediately invalidates the server's current ADE token.",
 				Validators: []validator.String{
 					stringvalidator.AlsoRequires(path.MatchRoot("server_certificate_name"), path.MatchRoot("server_certificate_wo_version")),
 				},
 			},
 			"server_certificate_name": schema.StringAttribute{
 				Optional:    true,
-				Description: "The certificate's file name, sent to Apple with the certificate.",
+				Description: "The certificate's file name, sent to Apple together with the certificate. Required whenever `server_certificate_wo` is set. Changing it on its own sends nothing; the new name goes to Apple with the next certificate.",
 				Validators: []validator.String{
 					stringvalidator.AlsoRequires(path.MatchRoot("server_certificate_wo")),
 				},
 			},
 			"server_certificate_wo_version": schema.Int64Attribute{
 				Optional:    true,
-				Description: "Change this to send the certificate in `server_certificate_wo` to Apple again, which rotates it and invalidates the server's current ADE token. The first value recorded after a create, import or move from `axm_device_management_service` sends nothing.",
+				Description: "Required whenever `server_certificate_wo` is set. Change it to a different value to send the certificate in `server_certificate_wo` to Apple again, which rotates it and invalidates the server's current ADE token. The value set at create goes out with the create. After an import, a move from `axm_device_management_service`, or after this attribute was removed from config and added back, the first value recorded sends nothing (the plan warns about this).",
 				Validators: []validator.Int64{
 					int64validator.AlsoRequires(path.MatchRoot("server_certificate_wo")),
 				},
@@ -134,12 +140,12 @@ func (r *MdmServerResource) Schema(ctx context.Context, req resource.SchemaReque
 			},
 			"server_type": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The server type: `MDM`, `APPLE_CONFIGURATOR` or `APPLE_MDM`.",
+				Description:   "The server type: `MDM` for a server you add (every server this resource creates), `APPLE_MDM` for Apple Business's built-in device management, or `APPLE_CONFIGURATOR` for the Apple Configurator service.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"status": schema.StringAttribute{
 				Computed:    true,
-				Description: "The server's status.",
+				Description: "The server's status: `ACTIVE`, `INACTIVE` or `DELETED`.",
 			},
 			"created_date_time": schema.StringAttribute{
 				Computed:      true,
@@ -152,17 +158,21 @@ func (r *MdmServerResource) Schema(ctx context.Context, req resource.SchemaReque
 			},
 			"last_connected_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "When the MDM server last connected to Apple.",
+				Description: "When the MDM server last connected to Apple. Whether this has the same 8-hour offset as `created_date_time` has not been checked.",
 			},
 			"last_connected_ip": schema.StringAttribute{
 				Computed:    true,
 				Description: "The IP address the MDM server last connected to Apple from.",
 			},
 			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
-				Create: true,
-				Read:   true,
-				Update: true,
-				Delete: true,
+				Create:            true,
+				Read:              true,
+				Update:            true,
+				Delete:            true,
+				CreateDescription: "How long to wait for the create, including setting `default_product_families`, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				ReadDescription:   "How long to wait for a read, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				UpdateDescription: "How long to wait for an update, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				DeleteDescription: "How long to wait for the delete, including clearing default device types, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
 			}),
 		},
 	}
@@ -172,7 +182,7 @@ func (r *MdmServerResource) IdentitySchema(ctx context.Context, req resource.Ide
 	resp.IdentitySchema = identityschema.Schema{
 		Attributes: map[string]identityschema.Attribute{
 			"id": identityschema.StringAttribute{
-				Description:       "The MDM server's ID.",
+				Description:       "The MDM server's ID, assigned by Apple.",
 				RequiredForImport: true,
 			},
 		},
@@ -207,7 +217,7 @@ func (r *MdmServerResource) ValidateConfig(ctx context.Context, req resource.Val
 /*
 ModifyPlan refuses server changes outside the business scope, requires a certificate at create, and works out server_certificate_sha256.
 
-The fingerprint is taken from the configured certificate when the server is created or server_certificate_wo_version changes (including the first version recorded after an import or move, which sends nothing). Otherwise it keeps the value in state. Changing a version that state already holds is a rotation, which gets a warning because it invalidates the server's ADE token.
+The fingerprint is taken from the configured certificate when the server is created or server_certificate_wo_version changes (including the first version recorded after an import or move, which sends nothing). Otherwise it keeps the value in state. Changing a version that state already holds is a rotation, which gets a warning because it invalidates the server's ADE token. Recording a version where state has none sends nothing, which gets a warning too, so nobody mistakes it for a rotation.
 */
 func (r *MdmServerResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	creating := req.State.Raw.IsNull()
@@ -252,13 +262,18 @@ func (r *MdmServerResource) ModifyPlan(ctx context.Context, req resource.ModifyP
 		fingerprint = certificateFingerprint(config.ServerCertificateWO)
 	case planned.IsUnknown():
 		fingerprint = types.StringUnknown()
+		if !state.ServerCertificateWOVersion.IsNull() {
+			resp.Diagnostics.AddAttributeWarning(path.Root("server_certificate_wo_version"), "MDM server certificate may be replaced", unknownRotationWarning)
+		}
 	case planned.IsNull():
 		fingerprint = types.StringNull()
 	case planned.Equal(state.ServerCertificateWOVersion):
 		fingerprint = state.ServerCertificateSHA256
 	default:
 		fingerprint = certificateFingerprint(config.ServerCertificateWO)
-		if !state.ServerCertificateWOVersion.IsNull() {
+		if state.ServerCertificateWOVersion.IsNull() {
+			resp.Diagnostics.AddAttributeWarning(path.Root("server_certificate_wo_version"), "MDM server certificate not sent", adoptionWarning)
+		} else {
 			resp.Diagnostics.AddAttributeWarning(path.Root("server_certificate_wo_version"), "MDM server certificate will be replaced", rotationWarning)
 		}
 	}
@@ -274,7 +289,7 @@ type serverCertificate struct {
 /*
 parseServerCertificate accepts PEM text, or base64 of a PEM or DER file, and checks that it holds an X.509 certificate.
 
-PEM text is sent as base64 of the text exactly as given, and base64 input is sent as base64 of the decoded bytes, so PEM text and base64 of the same PEM file send identical data.
+Apple is sent only the certificate: base64 of the single PEM CERTIFICATE block, re-encoded canonically, or of the DER. Input holding anything else as well (a private key, a chain, other text) is rejected rather than trimmed, so a bundle can never reach Apple. PEM text and base64 of the same PEM file send identical data.
 */
 func parseServerCertificate(input string) (serverCertificate, error) {
 	var file []byte
@@ -291,11 +306,17 @@ func parseServerCertificate(input string) (serverCertificate, error) {
 
 	der := file
 	if strings.Contains(string(file), "-----BEGIN") {
-		block, _ := pem.Decode(file)
+		file = []byte(strings.TrimSpace(string(file)))
+		block, rest := pem.Decode(file)
 		if block == nil || block.Type != "CERTIFICATE" {
 			return serverCertificate{}, errors.New("server_certificate_wo must hold a PEM CERTIFICATE block (-----BEGIN CERTIFICATE-----)")
 		}
+		before, _, _ := strings.Cut(string(file), "-----BEGIN")
+		if strings.TrimSpace(before) != "" || strings.TrimSpace(string(rest)) != "" {
+			return serverCertificate{}, errors.New("server_certificate_wo must hold exactly one PEM CERTIFICATE block and nothing else: no private key, no chain and no other text")
+		}
 		der = block.Bytes
+		file = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	}
 	if _, err := x509.ParseCertificate(der); err != nil {
 		return serverCertificate{}, fmt.Errorf("server_certificate_wo is not a valid X.509 certificate: %w", err)

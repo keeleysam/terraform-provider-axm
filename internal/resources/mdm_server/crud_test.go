@@ -15,6 +15,7 @@ import (
 	"errors"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -161,14 +162,31 @@ func TestParseServerCertificate(t *testing.T) {
 		t.Fatalf("DER input: %+v", fromDER)
 	}
 
+	padded, err := parseServerCertificate("\n  \t" + pemText + "\n\n  ")
+	if err != nil {
+		t.Fatalf("single certificate with surrounding whitespace: %v", err)
+	}
+	if padded != fromPEM {
+		t.Fatalf("surrounding whitespace changed what is sent: %+v vs %+v", padded, fromPEM)
+	}
+
 	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
 		t.Fatal(err)
 	}
+	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
+	bundle := pemText + keyPEM
 	for name, input := range map[string]string{
-		"not base64":      "not a certificate",
-		"private key PEM": string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})),
-		"base64 garbage":  base64.StdEncoding.EncodeToString([]byte("garbage")),
+		"not base64":                  "not a certificate",
+		"private key only":            keyPEM,
+		"base64 garbage":              base64.StdEncoding.EncodeToString([]byte("garbage")),
+		"certificate and key as PEM":  bundle,
+		"certificate and key base64":  base64.StdEncoding.EncodeToString([]byte(bundle)),
+		"key then certificate":        keyPEM + pemText,
+		"two certificates":            pemText + pemText,
+		"two certificates base64":     base64.StdEncoding.EncodeToString([]byte(pemText + pemText)),
+		"text before the certificate": "subject=CN=parse\n" + pemText,
+		"DER with trailing bytes":     base64.StdEncoding.EncodeToString(append(slices.Clone(der), keyDER...)),
 	} {
 		if _, err := parseServerCertificate(input); err == nil || !strings.Contains(err.Error(), "server_certificate_wo") {
 			t.Errorf("%s: err = %v, want an error naming server_certificate_wo", name, err)

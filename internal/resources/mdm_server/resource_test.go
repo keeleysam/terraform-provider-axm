@@ -42,7 +42,11 @@ import (
 
 const addr = "axm_mdm_server.test"
 
+const unknownRotationWarning = "server_certificate_wo_version is unknown until apply; if it changes, a new certificate is sent, which immediately invalidates this server's current ADE token. Download a new token from Apple Business and upload it to your MDM afterwards."
+
 const rotationWarning = "Changing server_certificate_wo_version sends a new certificate, which immediately invalidates this server's current ADE token. Download a new token from Apple Business and upload it to your MDM afterwards."
+
+const adoptionWarning = "server_certificate_wo_version recorded without sending a certificate; bump it to rotate."
 
 type testCert struct {
 	pem string
@@ -325,11 +329,18 @@ func TestMdmServer_certificateRotation(t *testing.T) {
 	if !hasWarning(diags, rotationWarning) {
 		t.Fatalf("plan diagnostics for a version change %v do not contain the rotation warning", diags)
 	}
-	if diags := modifyPlan(t, s, cert2.pem, nil, new(int64(1))); hasWarning(diags, rotationWarning) || diags.HasError() {
-		t.Fatalf("adopting a certificate (no prior version) must not warn or fail, got %v", diags)
+	if diags := modifyPlan(t, s, cert2.pem, nil, new(int64(1))); hasWarning(diags, rotationWarning) || !hasWarning(diags, adoptionWarning) || diags.HasError() {
+		t.Fatalf("adopting a certificate (no prior version) must warn that nothing is sent, not about rotation, and not fail, got %v", diags)
 	}
 	if diags := modifyPlan(t, s, cert2.pem, new(int64(2)), new(int64(2))); len(diags) != 0 {
 		t.Fatalf("an unchanged version must not produce diagnostics, got %v", diags)
+	}
+	unknown := tftypes.NewValue(tftypes.Number, tftypes.UnknownValue)
+	if diags := modifyPlanValue(t, s, cert2.pem, new(int64(2)), unknown); !hasWarning(diags, unknownRotationWarning) || diags.HasError() {
+		t.Fatalf("a version unknown at plan time for a server with a recorded version must warn, got %v", diags)
+	}
+	if diags := modifyPlanValue(t, s, cert2.pem, nil, unknown); len(diags) != 0 {
+		t.Fatalf("a version unknown at plan time with none recorded (adoption) must not warn, got %v", diags)
 	}
 }
 
@@ -890,6 +901,16 @@ func TestMdmServer_moveStateFrom1x(t *testing.T) {
 // modifyPlan runs the resource's ModifyPlan for an update of an existing server from priorVersion to plannedVersion with cert in config, and returns its diagnostics. terraform-plugin-testing can't assert plan warnings, so the rotation warning is checked here.
 func modifyPlan(t *testing.T, s *fakeapple.Server, cert string, priorVersion, plannedVersion *int64) diag.Diagnostics {
 	t.Helper()
+	planned := tftypes.NewValue(tftypes.Number, nil)
+	if plannedVersion != nil {
+		planned = tftypes.NewValue(tftypes.Number, big.NewFloat(float64(*plannedVersion)))
+	}
+	return modifyPlanValue(t, s, cert, priorVersion, planned)
+}
+
+// modifyPlanValue is modifyPlan with the planned version as a raw value, so it can be unknown.
+func modifyPlanValue(t *testing.T, s *fakeapple.Server, cert string, priorVersion *int64, planned tftypes.Value) diag.Diagnostics {
+	t.Helper()
 	ctx := context.Background()
 	c, err := client.New(client.ClientOptions{
 		BaseURL:    s.URL,
@@ -943,15 +964,15 @@ func modifyPlan(t *testing.T, s *fakeapple.Server, cert string, priorVersion, pl
 	}
 	stateVal := with(map[string]tftypes.Value{"server_certificate_wo_version": version(priorVersion), "server_certificate_sha256": stateSha})
 	planSha := stateSha
-	if !slices.Equal(ptrSlice(priorVersion), ptrSlice(plannedVersion)) {
+	if !planned.Equal(version(priorVersion)) {
 		planSha = tftypes.NewValue(tftypes.String, tftypes.UnknownValue)
 	}
-	planVal := with(map[string]tftypes.Value{"server_certificate_wo_version": version(plannedVersion), "server_certificate_sha256": planSha})
+	planVal := with(map[string]tftypes.Value{"server_certificate_wo_version": planned, "server_certificate_sha256": planSha})
 	configVal := objectWithNulls(typ, map[string]tftypes.Value{
 		"server_name":                   common["server_name"],
 		"server_certificate_name":       common["server_certificate_name"],
 		"server_certificate_wo":         tftypes.NewValue(tftypes.String, cert),
-		"server_certificate_wo_version": version(plannedVersion),
+		"server_certificate_wo_version": planned,
 	})
 
 	req := tfresource.ModifyPlanRequest{
@@ -962,13 +983,6 @@ func modifyPlan(t *testing.T, s *fakeapple.Server, cert string, priorVersion, pl
 	resp := tfresource.ModifyPlanResponse{Plan: req.Plan}
 	r.(tfresource.ResourceWithModifyPlan).ModifyPlan(ctx, req, &resp)
 	return resp.Diagnostics
-}
-
-func ptrSlice(p *int64) []int64 {
-	if p == nil {
-		return nil
-	}
-	return []int64{*p}
 }
 
 // objectWithNulls builds an object of typ from vals, with every attribute not in vals null.

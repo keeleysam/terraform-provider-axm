@@ -86,16 +86,26 @@ jobs:
           failed=0
           for dir in examples/resources/*/ examples/data-sources/*/; do
             dir="${dir%/}"
-            # Validate a scratch copy so the example itself needs no required_providers block.
-            work="$(mktemp -d)"
-            cp "$dir"/*.tf "$work"/
-            printf 'terraform {\n  required_providers {\n    axm = {\n      source = "neilmartin83/axm"\n    }\n  }\n}\n' > "$work/zz_versions.tf"
-            echo "::group::$dir"
-            if ! terraform -chdir="$work" validate -no-color; then
-              echo "::error title=terraform validate failed::$dir"
-              failed=1
-            fi
-            echo "::endgroup::"
+            # Validate a scratch copy so the example itself needs no required_providers block. A resource's two import examples target the same resource, and Terraform allows one import block per resource, so import-by-identity.tf gets its own pass in place of import-by-string-id.tf.
+            for pass in id identity; do
+              if [ "$pass" = identity ] && [ ! -f "$dir/import-by-identity.tf" ]; then
+                continue
+              fi
+              work="$(mktemp -d)"
+              cp "$dir"/*.tf "$work"/
+              if [ "$pass" = id ]; then
+                rm -f "$work/import-by-identity.tf"
+              else
+                rm -f "$work/import-by-string-id.tf"
+              fi
+              printf 'terraform {\n  required_providers {\n    axm = {\n      source = "neilmartin83/axm"\n    }\n  }\n}\n' > "$work/zz_versions.tf"
+              echo "::group::$dir ($pass)"
+              if ! terraform -chdir="$work" validate -no-color; then
+                echo "::error title=terraform validate failed::$dir ($pass)"
+                failed=1
+              fi
+              echo "::endgroup::"
+            done
           done
           exit "$failed"
 

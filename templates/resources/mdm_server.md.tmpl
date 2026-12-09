@@ -1,0 +1,34 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+!> **Warning: sending a certificate resets the server's ADE token.** Apple invalidates the server's current token the moment it receives a certificate, even the same one again. The provider sends the certificate only when the server is created and when `server_certificate_wo_version` changes. After either, download a new token for this server in Apple Business (Your MDM Servers, Download Token) and upload it to your MDM; until then the MDM cannot sync devices. The API never returns the token, so this step cannot be done in Terraform. Downloading a token also replaces the previous one, so download it once per change.
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/resources/axm_mdm_server/resource.tf" }}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `identity` attribute, for example:
+
+{{ tffile "examples/resources/axm_mdm_server/import-by-identity.tf" }}
+
+{{ .IdentitySchemaMarkdown | trimspace }}
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile "examples/resources/axm_mdm_server/import-by-string-id.tf" }}
+
+Importing sends nothing to Apple. Apple never returns the certificate, so the first apply after an import records `server_certificate_wo_version` without sending the certificate (the plan warns that nothing is sent); change the version later to rotate it. If the config leaves out `enable_mdm_disown_flag` and the server has it turned off, the first plan shows it changing back to `true`.
