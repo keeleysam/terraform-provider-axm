@@ -103,7 +103,7 @@ func (d *PackageDataSource) Configure(ctx context.Context, req datasource.Config
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_package data source") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_package data source") {
 		return
 	}
 	d.client = c

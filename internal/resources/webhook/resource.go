@@ -128,7 +128,7 @@ func (r *WebhookResource) Configure(ctx context.Context, req resource.ConfigureR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_webhook resource") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_webhook resource") {
 		return
 	}
 	r.client = c

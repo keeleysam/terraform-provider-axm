@@ -48,4 +48,12 @@ func TestRequireBusinessScope(t *testing.T) {
 	if !diags.HasError() {
 		t.Fatal("expected diagnostics to include an error")
 	}
+
+	diags = diag.Diagnostics{}
+	if ok := RequireBusinessScope(nil, &diags, "Deleting an MDM server"); ok {
+		t.Fatal("expected a nil client to be rejected")
+	}
+	if !diags.HasError() {
+		t.Fatal("expected a nil client to add an error, so callers never silently skip their work")
+	}
 }

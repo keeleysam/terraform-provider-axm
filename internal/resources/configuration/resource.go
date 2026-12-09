@@ -111,7 +111,7 @@ func (r *ConfigurationResource) Configure(ctx context.Context, req resource.Conf
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_configuration resource") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_configuration resource") {
 		return
 	}
 	r.client = c

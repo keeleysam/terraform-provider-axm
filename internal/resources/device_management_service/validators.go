@@ -11,43 +11,9 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 
 	"github.com/neilmartin83/terraform-provider-axm/internal/client"
 )
-
-// rfc3339StringValidator validates that a string value is a valid RFC 3339
-// timestamp.
-type rfc3339StringValidator struct{}
-
-// Description describes the validation in plain text formatting.
-func (v rfc3339StringValidator) Description(_ context.Context) string {
-	return "string must be a valid RFC 3339 timestamp"
-}
-
-// MarkdownDescription describes the validation in Markdown format.
-func (v rfc3339StringValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-// ValidateString performs the validation.
-func (v rfc3339StringValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	if _, err := time.Parse(time.RFC3339, req.ConfigValue.ValueString()); err != nil {
-		resp.Diagnostics.AddAttributeError(
-			req.Path,
-			"Invalid RFC 3339 timestamp",
-			fmt.Sprintf("%q is not a valid RFC 3339 timestamp: %v", req.ConfigValue.ValueString(), err),
-		)
-	}
-}
-
-// validRFC3339 returns a string validator that requires RFC 3339 timestamps.
-func validRFC3339() validator.String {
-	return rfc3339StringValidator{}
-}
 
 // orgDeviceFetcher retrieves organization devices by their serial numbers.
 type orgDeviceFetcher func(ctx context.Context, serials []string) ([]client.OrgDevice, error)
@@ -138,10 +104,7 @@ func planMigrationDiagnostics(readiness []migrationReadiness, diags *diag.Diagno
 	}
 }
 
-var (
-	migrationEligibilityCheckInterval = 5 * time.Second
-	migrationEligibilityTimeout       = 90 * time.Second
-)
+var migrationEligibilityCheckInterval = 5 * time.Second
 
 // verifyMigrationsCapable re-checks migration eligibility for the given serial
 // numbers at apply time. Apple may take a moment to reflect a device as eligible

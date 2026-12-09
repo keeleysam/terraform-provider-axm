@@ -42,7 +42,7 @@ func (r *ConfigurationListResource) Configure(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_configuration list resource") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_configuration list resource") {
 		return
 	}
 	r.client = c

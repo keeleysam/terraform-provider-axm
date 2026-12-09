@@ -97,7 +97,7 @@ func (d *OrganizationalUnitsDataSource) Configure(ctx context.Context, req datas
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_organizational_units data source") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_organizational_units data source") {
 		return
 	}
 	d.client = c

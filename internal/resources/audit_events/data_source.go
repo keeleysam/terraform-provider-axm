@@ -192,7 +192,7 @@ func (d *AuditEventsDataSource) Configure(ctx context.Context, req datasource.Co
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_audit_events data source") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_audit_events data source") {
 		return
 	}
 	d.client = c

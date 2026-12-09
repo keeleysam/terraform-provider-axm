@@ -34,6 +34,7 @@ import (
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/device_management_service"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/device_management_service_serialnumbers"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/device_management_services"
+	"github.com/neilmartin83/terraform-provider-axm/internal/resources/mdm_server"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/organization_device"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/organization_device_applecare_coverage"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/organization_device_assigned_server_information"
@@ -274,7 +275,7 @@ func (p *AxmProvider) Resources(ctx context.Context) []func() resource.Resource 
 		blueprint.NewBlueprintResource,
 		configuration.NewConfigurationResource,
 		default_device_assignment.NewDefaultDeviceAssignmentResource,
-		device_management_service.NewDeviceManagementServiceResource,
+		mdm_server.NewMdmServerResource,
 		webhook.NewWebhookResource,
 	}
 }
@@ -315,7 +316,7 @@ func (p *AxmProvider) ListResources(ctx context.Context) []func() list.ListResou
 	return []func() list.ListResource{
 		blueprint.NewBlueprintListResource,
 		configuration.NewConfigurationListResource,
-		device_management_service.NewDeviceManagementServiceListResource,
+		mdm_server.NewMdmServerListResource,
 		webhook.NewWebhookListResource,
 	}
 }

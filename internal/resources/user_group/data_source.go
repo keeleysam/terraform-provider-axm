@@ -103,7 +103,7 @@ func (d *UserGroupDataSource) Configure(ctx context.Context, req datasource.Conf
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_user_group data source") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_user_group data source") {
 		return
 	}
 	d.client = c

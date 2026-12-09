@@ -138,7 +138,7 @@ func (r *BlueprintResource) Configure(ctx context.Context, req resource.Configur
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_blueprint resource") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_blueprint resource") {
 		return
 	}
 	r.client = c

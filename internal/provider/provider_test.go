@@ -114,7 +114,7 @@ func TestProviderResources(t *testing.T) {
 		"axm_blueprint",
 		"axm_configuration",
 		"axm_default_device_assignment",
-		"axm_device_management_service",
+		"axm_mdm_server",
 		"axm_webhook",
 	}
 
@@ -209,7 +209,7 @@ func TestProviderListResources(t *testing.T) {
 	expected := []string{
 		"axm_blueprint",
 		"axm_configuration",
-		"axm_device_management_service",
+		"axm_mdm_server",
 		"axm_webhook",
 	}
 

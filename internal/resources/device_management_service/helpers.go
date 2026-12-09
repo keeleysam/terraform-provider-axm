@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -146,57 +145,4 @@ func downloadAndParseActivityLog(ctx context.Context, downloadURL string) (strin
 	}
 
 	return summary.String(), nil
-}
-
-// waitForActivityCompletion polls the activity status until it completes, fails, or times out
-func (r *DeviceManagementServiceResource) waitForActivityCompletion(ctx context.Context, activityID string, diags *diag.Diagnostics) error {
-	maxAttempts := 30
-	retryInterval := 5 * time.Second
-
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(retryInterval):
-		}
-
-		activity, err := r.client.GetOrgDeviceActivity(ctx, activityID, nil)
-		if err != nil {
-			return fmt.Errorf("error checking activity status: %w", err)
-		}
-
-		switch activity.Attributes.Status {
-		case "COMPLETED":
-			if activity.Attributes.SubStatus != "COMPLETED_WITH_SUCCESS" {
-				summary := fmt.Sprintf("Activity ID: %s\n\nCompleted with SubStatus: %s", activityID, activity.Attributes.SubStatus)
-
-				if activity.Attributes.DownloadURL != "" {
-					logSummary, err := downloadAndParseActivityLog(ctx, activity.Attributes.DownloadURL)
-					if err == nil {
-						summary = fmt.Sprintf("Activity ID: %s\n\n%s", activityID, logSummary)
-					} else {
-						summary = fmt.Sprintf("%s\n\nFailed to download activity log: %v\n\nActivity log available at: %s", summary, err, activity.Attributes.DownloadURL)
-					}
-				}
-
-				diags.AddWarning(
-					"Device operation completed with errors. Please check the Activity Log in the AxM portal for more details.",
-					summary,
-				)
-			}
-			return nil
-		case "FAILED":
-			return fmt.Errorf("activity failed with sub-status: %s", activity.Attributes.SubStatus)
-		case "STOPPED":
-			return fmt.Errorf("activity stopped with sub-status: %s", activity.Attributes.SubStatus)
-		case "IN_PROGRESS":
-			if attempt == maxAttempts {
-				return fmt.Errorf("timed out waiting for activity to complete after %d attempts", maxAttempts)
-			}
-		default:
-			return fmt.Errorf("unknown activity status: %s", activity.Attributes.Status)
-		}
-	}
-
-	return fmt.Errorf("unexpected error monitoring activity status")
 }

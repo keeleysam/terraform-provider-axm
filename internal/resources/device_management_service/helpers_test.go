@@ -12,8 +12,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-
-	"github.com/neilmartin83/terraform-provider-axm/internal/client"
 )
 
 func TestExtractStrings(t *testing.T) {
@@ -205,97 +203,4 @@ func TestDownloadAndParseActivityLog(t *testing.T) {
 			t.Errorf("expected 'HTTP 500' in error, got %q", err.Error())
 		}
 	})
-}
-
-func TestFilterDeviceManagementServiceList(t *testing.T) {
-	servers := []client.MdmServer{
-		{ID: "srv-1", Attributes: client.MdmServerAttribute{ServerName: "Jamf Pro", ServerType: "MDM"}},
-		{ID: "srv-2", Attributes: client.MdmServerAttribute{ServerName: "Mosyle", ServerType: "MDM"}},
-		{ID: "srv-3", Attributes: client.MdmServerAttribute{ServerName: "Apple Configurator", ServerType: "APPLE_CONFIGURATOR"}},
-		{ID: "srv-4", Attributes: client.MdmServerAttribute{ServerName: "  Jamf Pro Cloud  ", ServerType: "MDM"}},
-	}
-
-	tests := []struct {
-		name    string
-		config  DeviceManagementServiceListResourceModel
-		wantIDs []string
-	}{
-		{
-			name:    "no_filters",
-			config:  DeviceManagementServiceListResourceModel{},
-			wantIDs: []string{"srv-1", "srv-2", "srv-3", "srv-4"},
-		},
-		{
-			name:    "exact_name_match",
-			config:  DeviceManagementServiceListResourceModel{Name: types.StringValue("Jamf Pro")},
-			wantIDs: []string{"srv-1"},
-		},
-		{
-			name:    "name_contains_match",
-			config:  DeviceManagementServiceListResourceModel{NameContains: types.StringValue("jamf")},
-			wantIDs: []string{"srv-1", "srv-4"},
-		},
-		{
-			name:    "server_type_filter",
-			config:  DeviceManagementServiceListResourceModel{ServerType: types.StringValue("APPLE_CONFIGURATOR")},
-			wantIDs: []string{"srv-3"},
-		},
-		{
-			name:    "combined_name_and_type",
-			config:  DeviceManagementServiceListResourceModel{NameContains: types.StringValue("jamf"), ServerType: types.StringValue("MDM")},
-			wantIDs: []string{"srv-1", "srv-4"},
-		},
-		{
-			name:    "no_match",
-			config:  DeviceManagementServiceListResourceModel{Name: types.StringValue("nonexistent")},
-			wantIDs: []string{},
-		},
-		{
-			name:    "case_insensitive",
-			config:  DeviceManagementServiceListResourceModel{Name: types.StringValue("JAMF PRO")},
-			wantIDs: []string{"srv-1"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			filtered := filterDeviceManagementServiceList(servers, tt.config)
-			if len(filtered) != len(tt.wantIDs) {
-				t.Fatalf("expected %d results, got %d", len(tt.wantIDs), len(filtered))
-			}
-			for i, wantID := range tt.wantIDs {
-				if filtered[i].ID != wantID {
-					t.Errorf("result[%d]: expected ID %s, got %s", i, wantID, filtered[i].ID)
-				}
-			}
-		})
-	}
-}
-
-func TestNormalizedFilterString(t *testing.T) {
-	tests := []struct {
-		name      string
-		value     types.String
-		wantStr   string
-		wantValid bool
-	}{
-		{name: "null_value", value: types.StringNull(), wantStr: "", wantValid: false},
-		{name: "unknown_value", value: types.StringUnknown(), wantStr: "", wantValid: false},
-		{name: "empty_string", value: types.StringValue(""), wantStr: "", wantValid: false},
-		{name: "whitespace_only", value: types.StringValue("   "), wantStr: "", wantValid: false},
-		{name: "normal_value", value: types.StringValue("test"), wantStr: "test", wantValid: true},
-		{name: "value_with_whitespace", value: types.StringValue("  test  "), wantStr: "test", wantValid: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			str, valid := normalizedFilterString(tt.value)
-			if valid != tt.wantValid {
-				t.Errorf("expected valid=%v, got %v", tt.wantValid, valid)
-			}
-			if str != tt.wantStr {
-				t.Errorf("expected string %q, got %q", tt.wantStr, str)
-			}
-		})
-	}
 }

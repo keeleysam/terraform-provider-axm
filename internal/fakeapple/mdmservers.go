@@ -104,6 +104,18 @@ func (s *Server) MdmServer(id string) MdmServerState {
 	return st
 }
 
+// SetMdmServerDisownFlag changes a server's enableMdmDisownFlag as if done in the portal, outside Terraform.
+func (s *Server) SetMdmServerDisownFlag(id string, disown bool) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.mdmServers[id]
+	if !ok {
+		s.t.Fatalf("fakeapple: no MDM server %q", id)
+	}
+	m.DisownFlag = disown
+}
+
 func (s *Server) newMdmServer(name string, families []string, disown bool, cert mdmServerCertificate) *mdmServer {
 	ts := now()
 	m := &mdmServer{

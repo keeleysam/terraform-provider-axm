@@ -124,7 +124,7 @@ func (d *BlueprintDataSource) Configure(ctx context.Context, req datasource.Conf
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_blueprint data source") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_blueprint data source") {
 		return
 	}
 	d.client = c

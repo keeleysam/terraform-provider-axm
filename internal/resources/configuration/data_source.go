@@ -98,7 +98,7 @@ func (d *ConfigurationDataSource) Configure(ctx context.Context, req datasource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_configuration data source") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_configuration data source") {
 		return
 	}
 	d.client = c

@@ -183,7 +183,7 @@ func (d *UserDataSource) Configure(ctx context.Context, req datasource.Configure
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_user data source") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_user data source") {
 		return
 	}
 	d.client = c

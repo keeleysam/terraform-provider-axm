@@ -126,7 +126,7 @@ func (d *WebhookDeliveriesDataSource) Configure(ctx context.Context, req datasou
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_webhook_deliveries data source") {
+	if c != nil && !common.RequireBusinessScope(c, &resp.Diagnostics, "axm_webhook_deliveries data source") {
 		return
 	}
 	d.client = c
