@@ -19,7 +19,7 @@ A Terraform provider for the Apple School & Business Manager API, built on
 
 ## Architecture
 
-- **`main.go`** — entrypoint; serves `provider.NewProtocol6` with `tf6server.Serve` at `registry.terraform.io/neilmartin83/axm`. `NewProtocol6` is the framework's protocol 6 server plus a workaround for terraform-plugin-framework issue 1334 (write-only action attributes always fail validation); `acctest` serves the same factory. Remove the workaround once the framework is fixed.
+- **`main.go`**: entrypoint; serves `provider.NewProtocol6` with `tf6server.Serve` at `registry.terraform.io/neilmartin83/axm`. `NewProtocol6` is the framework's protocol 6 server plus a workaround for terraform-plugin-framework issue 1334 (write-only action attributes always fail validation); `acctest` serves the same factory. Remove the workaround once the framework is fixed.
 - **`internal/provider/`** — provider schema, env-var config, registers all resources/data sources/list resources
 - **`internal/client/`** — OAuth2 JWT client (access token held in memory only, nothing written to disk), rate-limit retry, all API calls
 - **`cmd/axm-token/`**: fetches one access token with the `AXM_*` key credentials and prints it for `AXM_ACCESS_TOKEN`; built with `go build ./cmd/axm-token`, not part of the release artifacts (keep it out of `.goreleaser.yml`)

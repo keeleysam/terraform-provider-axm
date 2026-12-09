@@ -328,12 +328,19 @@ func retryWait(ctx context.Context, base time.Duration, retryAfter string, attem
 	return backoffDelay(base, attempt), nil
 }
 
-// waitForRateLimit blocks until the shared limiter allows another request or ctx is done.
+// waitForRateLimit blocks until the shared limiter allows another request or ctx is done. When the limiter refuses because the wait would pass ctx's deadline, it returns a plain error while ctx.Err() is still nil; that is reported as context.DeadlineExceeded so callers can recognize a timeout with errors.Is.
 func (c *Client) waitForRateLimit(ctx context.Context) error {
 	if c.limiter == nil {
 		return nil
 	}
-	return c.limiter.Wait(ctx)
+	err := c.limiter.Wait(ctx)
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	if _, hasDeadline := ctx.Deadline(); hasDeadline {
+		return fmt.Errorf("%w: %v", context.DeadlineExceeded, err)
+	}
+	return err
 }
 
 // bufferResponse reads and closes resp.Body, logs the response, and replaces the body with an in-memory copy so callers can still read it.

@@ -32,7 +32,7 @@ action "axm_mdm_command_execution" "lost_mode_off" {
   }
 }
 
-# Lock every Mac in a list with a message. The list can come from any expression; at most 100 serial numbers per command.
+# Lock every Mac in a list with a message. The list can come from any expression; at most 100 serial numbers per command. A locked Mac needs a PIN to unlock, which this API neither takes nor returns (Apple Business presumably generates it), so know how you will unlock it before sending.
 action "axm_mdm_command_execution" "lock_macs" {
   config {
     command_type   = "DEVICE_LOCK"

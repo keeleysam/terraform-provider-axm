@@ -111,6 +111,13 @@ func (s *Server) SetCommandOutcome(serial, status string, errs ...CommandError) 
 	s.commandOutcomes[serial] = commandOutcome{status: status, errors: errs}
 }
 
+// SetCommandCountsOmitted makes later create responses leave out devicesAccepted and devicesRejected, which Apple documents as optional, so tests can cover a response without them.
+func (s *Server) SetCommandCountsOmitted(omit bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.commandCountsOmitted = omit
+}
+
 // CommandExecutions returns the command executions created through the API, in request order.
 func (s *Server) CommandExecutions() []CommandExecutionRequest {
 	s.mu.Lock()
@@ -268,11 +275,16 @@ func (s *Server) createMdmCommandExecution(w http.ResponseWriter, r *http.Reques
 	s.commandExecutions[e.id] = e
 	s.commandExecutionOrder = append(s.commandExecutionOrder, e.id)
 
+	created := map[string]any{"commandType": e.CommandType, "channel": e.Channel, "devicesAccepted": e.accepted, "devicesRejected": e.rejected}
+	if s.commandCountsOmitted {
+		delete(created, "devicesAccepted")
+		delete(created, "devicesRejected")
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"data": map[string]any{
 			"type":       "mdmCommandExecutions",
 			"id":         e.id,
-			"attributes": map[string]any{"commandType": e.CommandType, "channel": e.Channel, "devicesAccepted": e.accepted, "devicesRejected": e.rejected},
+			"attributes": created,
 			"links":      map[string]any{"self": s.URL + "/v1/mdmCommandExecutions/" + e.id},
 		},
 		"links": map[string]any{"self": s.URL + "/v1/mdmCommandExecutions/" + e.id},

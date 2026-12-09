@@ -388,3 +388,31 @@ action "axm_mdm_command_execution" "test" {
 		t.Errorf("expected the progress message in Terraform's output:\n%s", out)
 	}
 }
+
+// TestMdmCommandExecutionAction_countsOmitted covers a 201 without devicesAccepted and devicesRejected: the action must poll rather than treat the missing counts as zero devices accepted, and name the serial numbers Apple's status leaves out as rejected.
+func TestMdmCommandExecutionAction_countsOmitted(t *testing.T) {
+	t.Run("all acknowledge", func(t *testing.T) {
+		s := seed(t)
+		s.SetCommandCountsOmitted(true)
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: acctest.ProviderFactories,
+			Steps: []resource.TestStep{{Config: triggerConfig("", fmt.Sprintf(`    command_type   = "PLAY_LOST_MODE_SOUND"
+    serial_numbers = [%q, %q]`, serialA, serialB))}},
+		})
+		if n := s.CountRequests("GET", "/v1/mdmCommandExecutions/"); n == 0 {
+			t.Errorf("expected the action to poll the execution")
+		}
+	})
+	t.Run("one left out", func(t *testing.T) {
+		s := seed(t)
+		s.SetCommandCountsOmitted(true)
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: acctest.ProviderFactories,
+			Steps: []resource.TestStep{{
+				Config: triggerConfig("", fmt.Sprintf(`    command_type   = "PLAY_LOST_MODE_SOUND"
+    serial_numbers = [%q, "NOTMANAGED01"]`, serialA)),
+				ExpectError: regexp.MustCompile(`(?s)Command Rejected.*1 of 2\s+device.*NOTMANAGED01`),
+			}},
+		})
+	})
+}

@@ -264,3 +264,28 @@ func TestWaitForMdmCommandExecution_contextDone(t *testing.T) {
 		t.Fatalf("expected the last execution seen so callers can name the pending devices, got %#v", got)
 	}
 }
+
+// TestMdmCommandErrorNamesEveryDevice checks that the error names every failed serial number, however many, shortening long error chains instead of the device list.
+func TestMdmCommandErrorNamesEveryDevice(t *testing.T) {
+	chain := make([]MdmErrorChainItem, 6)
+	for i := range chain {
+		chain[i] = MdmErrorChainItem{LocalizedDescription: fmt.Sprintf("problem %d", i), ErrorCode: int64(12000 + i), ErrorDomain: "MCMDMErrorDomain"}
+	}
+	e := &MdmCommandError{ExecutionID: "EXEC1", CommandType: MdmCommandEraseDevice}
+	for i := range MaxMdmCommandTargets {
+		e.Failed = append(e.Failed, MdmPerDeviceStatus{SerialNumber: fmt.Sprintf("SERIAL%04d", i), Status: MdmCommandStatusError, ErrorChain: chain})
+	}
+
+	msg := e.Error()
+	for _, d := range e.Failed {
+		if !strings.Contains(msg, "- "+d.SerialNumber+": problem 0 (MCMDMErrorDomain 12000)") {
+			t.Fatalf("expected %s with its first error in the message", d.SerialNumber)
+		}
+	}
+	if strings.Contains(msg, "problem 5") {
+		t.Errorf("expected long error chains to be shortened")
+	}
+	if !strings.Contains(msg, "and 3 more errors") {
+		t.Errorf("expected the shortened chain to say how many errors were left out: %s", msg[:300])
+	}
+}

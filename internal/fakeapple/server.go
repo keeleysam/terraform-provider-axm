@@ -98,6 +98,7 @@ type Server struct {
 	commandExecutions     map[string]*commandExecution
 	commandExecutionOrder []string
 	commandOutcomes       map[string]commandOutcome
+	commandCountsOmitted  bool
 }
 
 // route is one handler registration. Patterns use net/http.ServeMux syntax ("GET /v1/mdmServers/{id}"). Routes under /v1/ require a bearer token from the fake's token endpoint; public routes (the token endpoint, signed download URLs) do not.

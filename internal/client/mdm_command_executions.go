@@ -172,8 +172,8 @@ func (c *Client) CreateMdmCommandExecution(ctx context.Context, req MdmCommandEx
 	return &response.Data, nil
 }
 
-// mdmCommandErrorDeviceLimit is how many failed devices MdmCommandError.Error lists before it only counts the rest.
-const mdmCommandErrorDeviceLimit = 20
+// mdmErrorChainLimit is how many entries of one device's error chain MdmCommandError.Error shows before it only counts the rest. Every failed device is always named.
+const mdmErrorChainLimit = 3
 
 // MdmCommandError is returned by WaitForMdmCommandExecution when the execution reports an error of its own or devices that answered with an error. Failed lists those devices with Apple's error chains.
 type MdmCommandError struct {
@@ -183,7 +183,7 @@ type MdmCommandError struct {
 	Failed         []MdmPerDeviceStatus
 }
 
-// Error names the execution and lists each failed device's serial number with its error chain.
+// Error names the execution and lists every failed device's serial number with its error chain, showing at most mdmErrorChainLimit entries of each chain.
 func (e *MdmCommandError) Error() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "command execution %s (%s) failed", e.ExecutionID, e.CommandType)
@@ -193,12 +193,14 @@ func (e *MdmCommandError) Error() string {
 	if len(e.Failed) > 0 {
 		fmt.Fprintf(&b, "\n\n%d device(s) reported an error:", len(e.Failed))
 	}
-	for i, d := range e.Failed {
-		if i == mdmCommandErrorDeviceLimit {
-			fmt.Fprintf(&b, "\n- and %d more", len(e.Failed)-i)
-			break
+	for _, d := range e.Failed {
+		chain := d.ErrorChain
+		more := ""
+		if len(chain) > mdmErrorChainLimit {
+			more = fmt.Sprintf("; and %d more errors", len(chain)-mdmErrorChainLimit)
+			chain = chain[:mdmErrorChainLimit]
 		}
-		fmt.Fprintf(&b, "\n- %s: %s", d.SerialNumber, FormatMdmErrorChain(d.ErrorChain))
+		fmt.Fprintf(&b, "\n- %s: %s%s", d.SerialNumber, FormatMdmErrorChain(chain), more)
 	}
 	return b.String()
 }

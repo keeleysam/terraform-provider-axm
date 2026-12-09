@@ -126,11 +126,11 @@ func (a *MdmCommandExecutionAction) Schema(ctx context.Context, req action.Schem
 	passwordNote := " Write-only: it is sent only to Apple, never stored in state and redacted from the provider's logs. Pass it as an ephemeral value (an ephemeral variable or ephemeral resource) to keep it out of saved plan files too."
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Sends a device management command (Apple Business API 2.9, `POST /v1/mdmCommandExecutions`) to up to 100 devices and waits until every device has answered. Commands reach only devices enrolled in Apple Business's built-in device management; Apple rejects any other serial number, including devices managed by a third-party MDM server. The action fails when Apple rejects a serial number, when a device reports an error (the message names the serial number and the device's error chain), or when a device has not answered by the timeout. Run it with `terraform apply -invoke=action.axm_mdm_command_execution.<name>` or from an `action_trigger`. Requires `scope = \"business.api\"`.\n\n`ERASE_DEVICE`, `CLEAR_PASSCODE`, `SET_RECOVERY_LOCK` and `SET_FIRMWARE_PASSWORD` cannot be undone or can lock people out of devices, and there is no confirmation step: the action sends whatever serial numbers its configuration produces. Read the warnings on this page before using them.",
+		MarkdownDescription: "Sends a device management command (Apple Business API 2.9, `POST /v1/mdmCommandExecutions`) to up to 100 devices and waits until every device has answered. Commands reach only devices enrolled in Apple Business's built-in device management; Apple rejects any other serial number, including devices managed by a third-party MDM server. Apple accepts or rejects each device separately: devices it accepts are sent the command even when others are rejected, and the action then fails and names the rejected ones. The action also fails when a device reports an error (the message names the serial number and the device's error chain), or when a device has not answered by the timeout. The command always goes to the device channel (`DEVICE`), the only channel Apple documents. Run it with `terraform apply -invoke=action.axm_mdm_command_execution.<name>` or from an `action_trigger`. Requires `scope = \"business.api\"`.\n\n`ERASE_DEVICE`, `CLEAR_PASSCODE`, `SET_RECOVERY_LOCK` and `SET_FIRMWARE_PASSWORD` cannot be undone or can lock people out of devices, and there is no confirmation step: the action sends whatever serial numbers its configuration produces. Read the warnings on this page before using them.",
 		Attributes: map[string]schema.Attribute{
 			"command_type": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The command to send, one of Apple's MdmCommandType values: `DEVICE_LOCK` locks a Mac or Apple Vision Pro, with an optional message and phone number. `ERASE_DEVICE` erases all content and settings (irreversible). `CLEAR_PASSCODE` removes the passcode from a supervised iPhone or iPad (leaves it unlocked). `SET_RECOVERY_LOCK` sets or changes the recovery lock password on a Mac with Apple silicon. `ROTATE_FILE_VAULT_KEY` rotates a Mac's FileVault recovery key. `SET_FIRMWARE_PASSWORD` sets or changes the firmware password on an Intel-based Mac. `ENABLE_LOST_MODE` puts a supervised iPhone or iPad in Lost Mode (requires `message`, `phone_number`, or both). `DISABLE_LOST_MODE` takes an iPhone or iPad out of Lost Mode. `PLAY_LOST_MODE_SOUND` plays a sound on an iPhone or iPad in Lost Mode. Apple refuses `DEVICE_LOCK`, `ERASE_DEVICE`, `CLEAR_PASSCODE` and the Lost Mode commands for devices with the `BYOD` enrollment type, and a device in Lost Mode rejects every other command (error 12078) until Lost Mode is disabled.",
+				MarkdownDescription: "The command to send, one of Apple's MdmCommandType values: `DEVICE_LOCK` locks a Mac or Apple Vision Pro, with an optional message and phone number; a locked Mac needs a PIN to unlock, which this API neither takes nor returns. `ERASE_DEVICE` erases all content and settings (irreversible). `CLEAR_PASSCODE` removes the passcode from a supervised iPhone or iPad (leaves it unlocked). `SET_RECOVERY_LOCK` sets or changes the recovery lock password on a Mac with Apple silicon. `ROTATE_FILE_VAULT_KEY` rotates a Mac's FileVault recovery key. `SET_FIRMWARE_PASSWORD` sets or changes the firmware password on an Intel-based Mac. `ENABLE_LOST_MODE` puts a supervised iPhone or iPad in Lost Mode (requires `message`, `phone_number`, or both). `DISABLE_LOST_MODE` takes an iPhone or iPad out of Lost Mode. `PLAY_LOST_MODE_SOUND` plays a sound on an iPhone or iPad in Lost Mode. Apple refuses `DEVICE_LOCK`, `ERASE_DEVICE`, `CLEAR_PASSCODE` and the Lost Mode commands for devices with the `BYOD` enrollment type, refuses `DEVICE_LOCK` while a lock is pending or when the device is already locked, and a device in Lost Mode rejects every other command (error 12078) until Lost Mode is disabled.",
 				Validators:          []validator.String{stringvalidator.OneOf(commandTypeValues...)},
 			},
 			"serial_numbers": schema.SetAttribute{
@@ -159,7 +159,7 @@ func (a *MdmCommandExecutionAction) Schema(ctx context.Context, req action.Schem
 			"new_password": schema.StringAttribute{
 				Optional:            true,
 				WriteOnly:           true,
-				MarkdownDescription: "The password to set. " + appliesTo("new_password") + " Required for both." + passwordNote,
+				MarkdownDescription: "The password to set. " + appliesTo("new_password") + " The provider requires it for both, although Apple marks no parameter as required. An empty string is sent to Apple as is; whether Apple then clears the password, as the MDM protocol does for a recovery lock, has not been checked." + passwordNote,
 			},
 			"current_password": schema.StringAttribute{
 				Optional:            true,
@@ -205,7 +205,7 @@ func (a *MdmCommandExecutionAction) Configure(ctx context.Context, req action.Co
 /*
 ValidateConfig applies the parameter rules from Apple's MdmCommandParams and MdmCommandType pages: a parameter may only be set for the command types it applies to, and ENABLE_LOST_MODE needs message, phone_number or both.
 
-SET_RECOVERY_LOCK and SET_FIRMWARE_PASSWORD also need new_password. Apple marks no parameter as required, but both commands exist to set a password and newPassword is the member Apple describes as "the new password to set". An unknown value counts as set.
+SET_RECOVERY_LOCK and SET_FIRMWARE_PASSWORD also need new_password. Apple marks no parameter as required, but both commands exist to set a password and newPassword is the member Apple describes as "the new password to set". An unknown value counts as set, and an unrecognized command_type is left to the attribute's OneOf validator.
 */
 func (a *MdmCommandExecutionAction) ValidateConfig(ctx context.Context, req action.ValidateConfigRequest, resp *action.ValidateConfigResponse) {
 	var config MdmCommandExecutionActionModel
@@ -214,6 +214,9 @@ func (a *MdmCommandExecutionAction) ValidateConfig(ctx context.Context, req acti
 		return
 	}
 	commandType := client.MdmCommandType(config.CommandType.ValueString())
+	if !slices.Contains(commandTypes, commandType) {
+		return
+	}
 
 	for _, p := range commandParams {
 		if p.value(&config).IsNull() || slices.Contains(p.commands, commandType) {
@@ -290,12 +293,16 @@ func (a *MdmCommandExecutionAction) Invoke(ctx context.Context, req action.Invok
 		return
 	}
 
-	accepted, rejected := deref(created.Attributes.DevicesAccepted), deref(created.Attributes.DevicesRejected)
-	if accepted == 0 {
+	accepted, rejected := created.Attributes.DevicesAccepted, created.Attributes.DevicesRejected
+	if accepted != nil && *accepted == 0 {
 		resp.Diagnostics.AddError("Command Rejected", fmt.Sprintf("Apple rejected the %s command for all %d device(s) (execution %s): %s. %s", commandType, len(serials), created.ID, strings.Join(serials, ", "), rejectionHint))
 		return
 	}
-	resp.SendProgress(action.InvokeProgressEvent{Message: fmt.Sprintf("Apple accepted the %s command for %d of %d device(s) (execution %s); waiting for the devices to answer.", commandType, accepted, len(serials), created.ID)})
+	if accepted != nil {
+		resp.SendProgress(action.InvokeProgressEvent{Message: fmt.Sprintf("Apple accepted the %s command for %d of %d device(s) (execution %s); waiting for the devices to answer.", commandType, *accepted, len(serials), created.ID)})
+	} else {
+		resp.SendProgress(action.InvokeProgressEvent{Message: fmt.Sprintf("Apple accepted the %s command (execution %s) without saying how many of the %d device(s) it accepted; waiting for the devices to answer.", commandType, created.ID, len(serials))})
+	}
 
 	execution, err := a.client.WaitForMdmCommandExecution(ctx, created.ID, pollInterval)
 	var cmdErr *client.MdmCommandError
@@ -303,21 +310,23 @@ func (a *MdmCommandExecutionAction) Invoke(ctx context.Context, req action.Invok
 	case err == nil:
 	case errors.As(err, &cmdErr):
 		resp.Diagnostics.AddError("Command Execution Failed", err.Error())
-	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled):
-		resp.Diagnostics.AddError("Command Execution Timed Out", fmt.Sprintf("Waited %s for the devices to answer the %s command (execution %s). Still pending: %s. Apple keeps the command queued and a device runs it when it next checks in; look up the outcome later with the axm_mdm_command_execution data source (id = %q).", timeout, commandType, created.ID, pendingSerials(execution), created.ID))
-		return
 	default:
-		resp.Diagnostics.AddError("Command Execution Failed", fmt.Sprintf("Apple accepted the %s command (execution %s), but its status could not be read: %s", commandType, created.ID, err))
+		summary, detail := waitFailure(ctx, err, timeout, commandType, created.ID, execution)
+		resp.Diagnostics.AddError(summary, detail)
 		return
 	}
 
-	if rejected > 0 {
-		missing := missingSerials(serials, execution)
+	missing := missingSerials(serials, execution)
+	rejectedCount := int64(len(missing))
+	if rejected != nil {
+		rejectedCount = *rejected
+	}
+	if rejectedCount > 0 {
 		list := ""
 		if len(missing) > 0 {
 			list = ": " + strings.Join(missing, ", ")
 		}
-		resp.Diagnostics.AddError("Command Rejected", fmt.Sprintf("Apple rejected the %s command for %d of %d device(s) (execution %s)%s. %s", commandType, rejected, len(serials), created.ID, list, rejectionHint))
+		resp.Diagnostics.AddError("Command Rejected", fmt.Sprintf("Apple rejected the %s command for %d of %d device(s) (execution %s)%s. %s", commandType, rejectedCount, len(serials), created.ID, list, rejectionHint))
 	}
 	if resp.Diagnostics.HasError() {
 		return
@@ -325,15 +334,29 @@ func (a *MdmCommandExecutionAction) Invoke(ctx context.Context, req action.Invok
 	resp.SendProgress(action.InvokeProgressEvent{Message: fmt.Sprintf("%s acknowledged by all %d device(s) (execution %s).", commandType, len(execution.Attributes.PerDeviceStatus), created.ID)})
 }
 
+/*
+waitFailure describes an error from WaitForMdmCommandExecution other than an *client.MdmCommandError, as a diagnostic summary and detail. ctx is the context the wait ran under, which classifies errors that do not wrap the context's own error.
+
+A canceled run (Ctrl-C) and a timeout both name the execution and the devices still pending, because Apple keeps the command queued either way.
+*/
+func waitFailure(ctx context.Context, err error, timeout time.Duration, commandType client.MdmCommandType, id string, execution *client.MdmCommandExecution) (string, string) {
+	cause := err
+	if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) && ctx.Err() != nil {
+		cause = ctx.Err()
+	}
+	queued := fmt.Sprintf("Still pending: %s. Apple keeps the command queued and a device runs it when it next checks in; look up the outcome later with the axm_mdm_command_execution data source (id = %q).", pendingSerials(execution), id)
+	switch {
+	case errors.Is(cause, context.Canceled):
+		return "Command Execution Canceled", fmt.Sprintf("The run was canceled while waiting for the devices to answer the %s command (execution %s). %s", commandType, id, queued)
+	case errors.Is(cause, context.DeadlineExceeded):
+		return "Command Execution Timed Out", fmt.Sprintf("Waited %s for the devices to answer the %s command (execution %s). %s", timeout, commandType, id, queued)
+	default:
+		return "Command Execution Failed", fmt.Sprintf("Apple accepted the %s command (execution %s), but its status could not be read: %s", commandType, id, err)
+	}
+}
+
 // rejectionHint explains the rejections Apple documents.
 const rejectionHint = "Commands reach only devices enrolled in Apple Business's built-in device management, and Apple refuses some command types for some devices (for example devices with the BYOD enrollment type, or a device with a lock or erase already pending)."
-
-func deref(v *int64) int64 {
-	if v == nil {
-		return 0
-	}
-	return *v
-}
 
 // pendingSerials lists the devices that had not answered when polling stopped.
 func pendingSerials(execution *client.MdmCommandExecution) string {
@@ -347,7 +370,7 @@ func pendingSerials(execution *client.MdmCommandExecution) string {
 		}
 	}
 	if len(pending) == 0 {
-		return "none listed by Apple"
+		return "no device listed by Apple"
 	}
 	return strings.Join(pending, ", ")
 }
