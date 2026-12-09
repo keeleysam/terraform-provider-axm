@@ -6,6 +6,8 @@ package acctest
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +24,23 @@ import (
 
 const providerAddress = "registry.terraform.io/neilmartin83/axm"
 
+var errNoTerraform = errors.New("terraform is not on PATH and TF_ACC_TERRAFORM_PATH is unset")
+
+// findTerraform returns TF_ACC_TERRAFORM_PATH or the terraform on PATH. With neither it returns errNoTerraform, or a different error when the CI environment variable is set so the caller fails instead of skipping.
+func findTerraform() (string, error) {
+	if tf := os.Getenv("TF_ACC_TERRAFORM_PATH"); tf != "" {
+		return tf, nil
+	}
+	tf, err := exec.LookPath("terraform")
+	if err == nil {
+		return tf, nil
+	}
+	if os.Getenv("CI") != "" {
+		return "", fmt.Errorf("CI is set and no terraform was found (install Terraform 1.14 or later or set TF_ACC_TERRAFORM_PATH): %w", err)
+	}
+	return "", errNoTerraform
+}
+
 type reattachConfig struct {
 	Protocol        string
 	ProtocolVersion int
@@ -31,18 +50,18 @@ type reattachConfig struct {
 }
 
 /*
-InvokeAction runs `terraform init` and then `terraform apply -auto-approve -invoke=<address>` on config (HCL without a terraform block) in a temporary directory, against a provider served in this test process, and returns Terraform's combined output and the apply's error. terraform-plugin-testing has no step type for -invoke, so this drives the Terraform CLI directly; combine it with UseFake. The Terraform binary is TF_ACC_TERRAFORM_PATH or terraform on PATH (1.14 or later); the test is skipped when there is none.
+InvokeAction runs `terraform init` and then `terraform apply -auto-approve -invoke=<address>` on config (HCL without a terraform block) in a temporary directory, against a provider served in this test process, and returns Terraform's combined output and the apply's error. terraform-plugin-testing has no step type for -invoke, so this drives the Terraform CLI directly; combine it with UseFake. The Terraform binary is TF_ACC_TERRAFORM_PATH or terraform on PATH (1.14 or later). When there is none the test is skipped locally but fails when CI is set, so CI cannot pass with these tests skipped. Terraform runs with this process's environment (so TF_CLI_CONFIG_FILE, TF_LOG and the like apply) plus TF_REATTACH_PROVIDERS, TF_IN_AUTOMATION and CHECKPOINT_DISABLE.
 
 Use resource.UnitTest with an action_trigger (see internal/actions) for anything that needs plan or state checks; use InvokeAction to cover the -invoke path itself.
 */
 func InvokeAction(t *testing.T, config, address string) (string, error) {
 	t.Helper()
-	tf := os.Getenv("TF_ACC_TERRAFORM_PATH")
-	if tf == "" {
-		var err error
-		if tf, err = exec.LookPath("terraform"); err != nil {
-			t.Skip("terraform is not on PATH and TF_ACC_TERRAFORM_PATH is unset")
-		}
+	tf, err := findTerraform()
+	switch {
+	case errors.Is(err, errNoTerraform):
+		t.Skip(err.Error())
+	case err != nil:
+		t.Fatal(err)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
