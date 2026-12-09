@@ -261,12 +261,12 @@ func TestAssignedServer_partialFailureIsError(t *testing.T) {
 	s.AddOrgDevice(serial1, "iPhone")
 	acctest.UseFake(t, s)
 
-	failed := regexp.MustCompile(`(?s)COMPLETED_WITH_ERRORS.*` + serial1)
+	failed := regexp.MustCompile(`(?s)COMPLETED_WITH_ERROR.*` + serial1)
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				PreConfig:   func() { s.SetActivityOutcome("COMPLETED_WITH_ERRORS") },
+				PreConfig:   func() { s.SetActivityOutcome("COMPLETED_WITH_ERROR") },
 				Config:      assignment("test", serial1, a, ""),
 				ExpectError: failed,
 			},
@@ -279,7 +279,7 @@ func TestAssignedServer_partialFailureIsError(t *testing.T) {
 				Check: expectAssigned(s, serial1, a),
 			},
 			{
-				PreConfig:   func() { s.SetActivityOutcome("COMPLETED_WITH_ERRORS") },
+				PreConfig:   func() { s.SetActivityOutcome("COMPLETED_WITH_ERROR") },
 				Config:      assignment("test", serial1, b, ""),
 				ExpectError: failed,
 			},

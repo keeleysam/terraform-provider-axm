@@ -25,6 +25,7 @@ type activity struct {
 	created      string
 	completed    string
 	polls        int
+	status       string
 }
 
 // Activity is an organization device activity as the provider sent it, plus how it finished. Deadline is activityTypeMetadata.mdmMigrationDeadlineDateTime exactly as sent, ServerID the mdmServer relationship ("" when absent), and SubStatus "" until the activity completes.
@@ -74,7 +75,7 @@ func (s *Server) activityRoutes() []route {
 /*
 SetActivityOutcome sets the subStatus that activities created from now on finish with. A value starting with COMPLETED finishes with status COMPLETED, anything else with status FAILED.
 
-The default, COMPLETED_WITH_SUCCESS, applies the activity to every device that qualifies; a device that does not (for example one that is not migration capable, for ASSIGN_DEVICES_WITH_MDM_MIGRATION_DEADLINE) fails on its own and the activity finishes COMPLETED_WITH_ERRORS, with the failed serial in the log. Any other value fails every device and changes nothing.
+The default, COMPLETED_WITH_SUCCESS, applies the activity to every device that qualifies; a device that does not (for example one that is not migration capable, for ASSIGN_DEVICES_WITH_MDM_MIGRATION_DEADLINE) fails on its own and the activity finishes COMPLETED_WITH_ERROR, with the failed serial in the log. Any other value fails every device and changes nothing.
 */
 func (s *Server) SetActivityOutcome(subStatus string) {
 	s.mu.Lock()
@@ -82,11 +83,11 @@ func (s *Server) SetActivityOutcome(subStatus string) {
 	s.activityOutcome = subStatus
 }
 
-// AddCompletedActivity stores an activity that finished with the given subStatus (status COMPLETED when it starts with COMPLETED, FAILED otherwise) and returns its ID. Unlike activities the provider creates, it has no devices and is complete from the first GET.
-func (s *Server) AddCompletedActivity(subStatus string) string {
+// AddFinishedActivity stores an activity that ended with the given status and subStatus, which should be values Apple documents (status COMPLETED, STOPPED or FAILED, subStatus such as COMPLETED_WITH_SUCCESS, COMPLETED_WITH_ERROR, COMPLETED_WITH_FAILURE or STOPPING), and returns its ID. Unlike activities the provider creates, it has no devices and reads back as finished from the first GET.
+func (s *Server) AddFinishedActivity(status, subStatus string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	a := &activity{id: newUUID(), activityType: "ASSIGN_DEVICES", outcome: subStatus, created: now(), completed: now(), failures: map[string]string{}}
+	a := &activity{id: newUUID(), activityType: "ASSIGN_DEVICES", outcome: subStatus, status: status, created: now(), completed: now(), failures: map[string]string{}}
 	s.activities[a.id] = a
 	s.activityOrder = append(s.activityOrder, a.id)
 	return a.id
@@ -297,10 +298,10 @@ func appleDateTime(v string) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
-// subStatus is the activity's final subStatus: the forced outcome, or COMPLETED_WITH_ERRORS when some devices failed on their own.
+// subStatus is the activity's final subStatus: the forced outcome, or COMPLETED_WITH_ERROR when some devices failed on their own.
 func (a *activity) subStatus() string {
 	if a.outcome == "COMPLETED_WITH_SUCCESS" && len(a.failures) > 0 {
-		return "COMPLETED_WITH_ERRORS"
+		return "COMPLETED_WITH_ERROR"
 	}
 	return a.outcome
 }
@@ -318,6 +319,9 @@ func (s *Server) writeActivity(w http.ResponseWriter, status int, a *activity, s
 		attrs["status"] = "FAILED"
 		if strings.HasPrefix(subStatus, "COMPLETED") {
 			attrs["status"] = "COMPLETED"
+		}
+		if a.status != "" {
+			attrs["status"] = a.status
 		}
 		attrs["subStatus"] = subStatus
 		attrs["completedDateTime"] = a.completed

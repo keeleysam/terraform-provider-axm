@@ -61,7 +61,7 @@ func TestOrgDeviceActivityDataSourceSchema(t *testing.T) {
 
 func TestOrgDeviceActivityDataSource_completed(t *testing.T) {
 	s := fakeapple.New(t)
-	id := s.AddCompletedActivity("COMPLETED_WITH_SUCCESS")
+	id := s.AddFinishedActivity("COMPLETED", "COMPLETED_WITH_SUCCESS")
 	acctest.UseFake(t, s)
 
 	resource.UnitTest(t, resource.TestCase{
@@ -81,9 +81,26 @@ func TestOrgDeviceActivityDataSource_completed(t *testing.T) {
 	})
 }
 
-func TestOrgDeviceActivityDataSource_failed(t *testing.T) {
+func TestOrgDeviceActivityDataSource_stopped(t *testing.T) {
 	s := fakeapple.New(t)
-	id := s.AddCompletedActivity("STOPPED_BY_USER")
+	id := s.AddFinishedActivity("STOPPED", "STOPPING")
+	acctest.UseFake(t, s)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: config(id),
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(name, tfjsonpath.New("status"), knownvalue.StringExact("STOPPED")),
+				statecheck.ExpectKnownValue(name, tfjsonpath.New("sub_status"), knownvalue.StringExact("STOPPING")),
+			},
+		}},
+	})
+}
+
+func TestOrgDeviceActivityDataSource_partialFailure(t *testing.T) {
+	s := fakeapple.New(t)
+	id := s.AddFinishedActivity("FAILED", "COMPLETED_WITH_FAILURE")
 	acctest.UseFake(t, s)
 
 	resource.UnitTest(t, resource.TestCase{
@@ -92,7 +109,7 @@ func TestOrgDeviceActivityDataSource_failed(t *testing.T) {
 			Config: config(id),
 			ConfigStateChecks: []statecheck.StateCheck{
 				statecheck.ExpectKnownValue(name, tfjsonpath.New("status"), knownvalue.StringExact("FAILED")),
-				statecheck.ExpectKnownValue(name, tfjsonpath.New("sub_status"), knownvalue.StringExact("STOPPED_BY_USER")),
+				statecheck.ExpectKnownValue(name, tfjsonpath.New("sub_status"), knownvalue.StringExact("COMPLETED_WITH_FAILURE")),
 			},
 		}},
 	})

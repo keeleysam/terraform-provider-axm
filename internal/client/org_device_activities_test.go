@@ -570,7 +570,7 @@ func TestWaitForOrgDeviceActivity(t *testing.T) {
 
 	t.Run("partial_failure", func(t *testing.T) {
 		csvLog := "Activity ID,act-1\n\nserial_number,operation_status,operation_substatus\nSN001,SUCCESS,\nSN002,FAILED,DEVICE_NOT_ELIGIBLE\n"
-		server, _ := activityServer(t, 1, "COMPLETED", "COMPLETED_WITH_ERRORS", csvLog)
+		server, _ := activityServer(t, 1, "COMPLETED", "COMPLETED_WITH_ERROR", csvLog)
 		c := newTestClient(t, server)
 		activity, err := c.WaitForOrgDeviceActivity(context.Background(), "act-1", time.Millisecond)
 		if err == nil {
@@ -580,7 +580,7 @@ func TestWaitForOrgDeviceActivity(t *testing.T) {
 		if !errors.As(err, &actErr) {
 			t.Fatalf("expected *ActivityError, got %T: %v", err, err)
 		}
-		if actErr.Status != "COMPLETED" || actErr.SubStatus != "COMPLETED_WITH_ERRORS" {
+		if actErr.Status != "COMPLETED" || actErr.SubStatus != "COMPLETED_WITH_ERROR" {
 			t.Errorf("unexpected status %q / %q", actErr.Status, actErr.SubStatus)
 		}
 		if !strings.Contains(actErr.Log, "SN002") || !strings.Contains(actErr.Log, "DEVICE_NOT_ELIGIBLE") {
@@ -592,7 +592,7 @@ func TestWaitForOrgDeviceActivity(t *testing.T) {
 		if strings.Contains(err.Error(), "X-Amz-Signature") || strings.Contains(err.Error(), "/logs/") {
 			t.Errorf("error leaks the signed download URL: %q", err.Error())
 		}
-		if !strings.Contains(err.Error(), "COMPLETED_WITH_ERRORS") || !strings.Contains(err.Error(), "SN002") {
+		if !strings.Contains(err.Error(), "COMPLETED_WITH_ERROR") || !strings.Contains(err.Error(), "SN002") {
 			t.Errorf("error message lacks the sub-status or log: %q", err.Error())
 		}
 	})

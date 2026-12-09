@@ -425,8 +425,8 @@ func TestFakeMigrationActivities(t *testing.T) {
 
 	err := run(client.OrgDeviceActivityAssignWithMDMMigrationDeadline, []string{"FFNX66MNJC6C", "FFNY13T6JC6C"}, client.WithMdmServer(dest), client.WithMigrationDeadline(sent))
 	var actErr *client.ActivityError
-	if !errors.As(err, &actErr) || actErr.SubStatus != "COMPLETED_WITH_ERRORS" {
-		t.Fatalf("expected COMPLETED_WITH_ERRORS for a batch with an incapable device, got %v", err)
+	if !errors.As(err, &actErr) || actErr.SubStatus != "COMPLETED_WITH_ERROR" {
+		t.Fatalf("expected COMPLETED_WITH_ERROR for a batch with an incapable device, got %v", err)
 	}
 	if !strings.Contains(actErr.Log, "FFNY13T6JC6C") || strings.Contains(actErr.Log, "FFNX66MNJC6C") {
 		t.Errorf("log should name only the incapable device: %q", actErr.Log)
@@ -444,7 +444,7 @@ func TestFakeMigrationActivities(t *testing.T) {
 	if a := dev.Attributes; !a.IsMdmMigrationCapable || a.MdmMigrationStatus != "REQUESTED" || a.MdmMigrationDeadlineDateTime != apple {
 		t.Errorf("migrating device attributes = capable %v, status %q, deadline %q", a.IsMdmMigrationCapable, a.MdmMigrationStatus, a.MdmMigrationDeadlineDateTime)
 	}
-	if all := s.Activities(); len(all) != 1 || all[0].Deadline != sent || all[0].ServerID != dest || all[0].SubStatus != "COMPLETED_WITH_ERRORS" {
+	if all := s.Activities(); len(all) != 1 || all[0].Deadline != sent || all[0].ServerID != dest || all[0].SubStatus != "COMPLETED_WITH_ERROR" {
 		t.Errorf("Activities() = %+v", all)
 	}
 

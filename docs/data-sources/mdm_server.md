@@ -3,22 +3,26 @@
 page_title: "axm_mdm_server Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches information about a specific MDM server from Apple Business Manager.
+  Fetches one MDM server (device management service) by ID, with the same attributes as the axm_mdm_server resource. Use axm_mdm_servers to find a server's ID by name, and axm_mdm_server_devices for the devices assigned to it.
 ---
 
 # axm_mdm_server (Data Source)
 
-Fetches information about a specific MDM server from Apple Business Manager.
+Fetches one MDM server (device management service) by ID, with the same attributes as the `axm_mdm_server` resource. Use `axm_mdm_servers` to find a server's ID by name, and `axm_mdm_server_devices` for the devices assigned to it.
 
 ## Example Usage
 
 ```terraform
 data "axm_mdm_server" "example" {
-  id = "12345678ABCD9012EFGH5678IJKL9012"
+  id = "3983DD69413741B2AD47D42E60169DC0"
 }
 
 output "mdm_server" {
-  value = data.axm_mdm_server.example
+  value = {
+    name                     = data.axm_mdm_server.example.server_name
+    status                   = data.axm_mdm_server.example.status
+    default_product_families = data.axm_mdm_server.example.default_product_families
+  }
 }
 ```
 
@@ -27,7 +31,7 @@ output "mdm_server" {
 
 ### Required
 
-- `id` (String) The opaque resource ID that uniquely identifies the resource.
+- `id` (String) The MDM server's ID, assigned by Apple: 32 upper-case hexadecimal characters.
 
 ### Optional
 
@@ -35,17 +39,16 @@ output "mdm_server" {
 
 ### Read-Only
 
-- `allow_release` (Boolean) A Boolean value that indicates whether the MDM server is allowed to disown its enrolled devices.
-- `created_date_time` (String) The date and time of the creation of the resource.
-- `default_product_families` (List of String) The product families that are assigned by default to this MDM server. Read/update only.
-- `device_count` (Number) The number of devices currently assigned to this MDM server. Read only.
-- `last_connected_date_time` (String) The date and time the MDM server last connected to Apple's servers. Read only.
-- `last_connected_ip` (String) The IP address from which the MDM server last connected to Apple's servers. Read only.
+- `created_date_time` (String) When the server was created. Apple returns MDM server timestamps about 8 hours off: Pacific time labeled `Z` (UTC).
+- `default_product_families` (Set of String) Device types for which this is the default MDM server, so that new devices of those types are assigned to it: any of `APPLE_TV`, `IPAD`, `IPHONE`, `IPOD`, `MAC`, `VISION`, `WATCH`. Apple spells these differently from `product_family` on `axm_org_devices` and `axm_mdm_devices`. Empty when it is the default for none.
+- `enable_mdm_disown_flag` (Boolean) Whether the MDM server may disown its devices, which most likely removes them from the organization permanently (the same outcome as the `axm_org_device_release` action). Apple's default is `true`.
+- `last_connected_date_time` (String) When the MDM server last connected to Apple. Null if it never has; in testing it was null for the `APPLE_MDM` and `APPLE_CONFIGURATOR` servers. Whether this has the same 8-hour offset as `created_date_time` has not been checked.
+- `last_connected_ip` (String) The IP address the MDM server last connected to Apple from. Null if it never has.
 - `server_name` (String) The MDM server's name.
-- `server_type` (String) The type of MDM server: MDM, APPLE_CONFIGURATOR, APPLE_MDM. Read only.
-- `status` (String) The operational status of the MDM server. Read only.
-- `type` (String) The type of the resource (mdmServers).
-- `updated_date_time` (String) The date and time of the most-recent update for the resource.
+- `server_type` (String) The server type: `MDM` for a server you add (every server `axm_mdm_server` creates), `APPLE_MDM` for Apple Business's built-in device management, or `APPLE_CONFIGURATOR` for the Apple Configurator service.
+- `status` (String) The server's status: `ACTIVE`, `INACTIVE` or `DELETED`.
+- `type` (String) The resource type. Always `mdmServers`.
+- `updated_date_time` (String) When the server was last updated. Apple returns MDM server timestamps about 8 hours off: Pacific time labeled `Z` (UTC).
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`

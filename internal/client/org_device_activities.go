@@ -251,7 +251,7 @@ func (e *ActivityError) Error() string {
 /*
 WaitForOrgDeviceActivity polls an organization device activity every pollInterval until it finishes, and returns it when it completes with COMPLETED_WITH_SUCCESS.
 
-Any other outcome (COMPLETED with another sub-status such as COMPLETED_WITH_ERRORS, FAILED or STOPPED) returns an *ActivityError carrying a summary of the activity log. There is no attempt limit: polling stops only when ctx is done, and then the context's error is returned wrapped, so callers bound the wait with the operation's timeout.
+Any other outcome (COMPLETED with another sub-status such as COMPLETED_WITH_ERROR, FAILED or STOPPED) returns an *ActivityError carrying a summary of the activity log. There is no attempt limit: polling stops only when ctx is done, and then the context's error is returned wrapped, so callers bound the wait with the operation's timeout.
 */
 func (c *Client) WaitForOrgDeviceActivity(ctx context.Context, activityID string, pollInterval time.Duration) (*OrgDeviceActivity, error) {
 	for {

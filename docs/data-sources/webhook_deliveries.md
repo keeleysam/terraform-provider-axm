@@ -49,7 +49,7 @@ output "failed_deliveries" {
 - `created_date_time_at_before` (String) Only return deliveries created before this RFC 3339 date and time, such as 2026-12-01T00:00:00Z.
 - `created_date_time_at_or_after` (String) Only return deliveries created at or after this RFC 3339 date and time, such as 2026-11-01T00:00:00Z.
 - `delivery_state` (String) Only return deliveries in this state: `SUCCEEDED`, `FAILED` or `PENDING`. Apple documents one value for this filter, so to fetch two states use two data sources.
-- `include_event` (Boolean) Whether to ask Apple for the event each delivery sent, which fills in the event attribute of every delivery. Defaults to false, which leaves event null.
+- `include_event` (Boolean) When true, asks Apple for the event each delivery sent and fills in the event attribute of every delivery. Otherwise event is null.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only

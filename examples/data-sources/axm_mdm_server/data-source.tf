@@ -1,7 +1,11 @@
 data "axm_mdm_server" "example" {
-  id = "12345678ABCD9012EFGH5678IJKL9012"
+  id = "3983DD69413741B2AD47D42E60169DC0"
 }
 
 output "mdm_server" {
-  value = data.axm_mdm_server.example
+  value = {
+    name                     = data.axm_mdm_server.example.server_name
+    status                   = data.axm_mdm_server.example.status
+    default_product_families = data.axm_mdm_server.example.default_product_families
+  }
 }

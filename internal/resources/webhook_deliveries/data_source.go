@@ -98,7 +98,7 @@ func (d *WebhookDeliveriesDataSource) Schema(ctx context.Context, req datasource
 			},
 			"include_event": schema.BoolAttribute{
 				Optional:    true,
-				Description: "Whether to ask Apple for the event each delivery sent, which fills in the event attribute of every delivery. Defaults to false, which leaves event null.",
+				Description: "When true, asks Apple for the event each delivery sent and fills in the event attribute of every delivery. Otherwise event is null.",
 			},
 			"timeouts": timeouts.Attributes(ctx),
 			"deliveries": schema.ListNestedAttribute{

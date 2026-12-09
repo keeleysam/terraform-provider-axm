@@ -36,11 +36,10 @@ type MdmServerDataSourceModel struct {
 	ServerName             types.String   `tfsdk:"server_name"`
 	ServerType             types.String   `tfsdk:"server_type"`
 	Status                 types.String   `tfsdk:"status"`
-	DeviceCount            types.Int64    `tfsdk:"device_count"`
-	DefaultProductFamilies types.List     `tfsdk:"default_product_families"`
+	DefaultProductFamilies types.Set      `tfsdk:"default_product_families"`
 	LastConnectedDateTime  types.String   `tfsdk:"last_connected_date_time"`
 	LastConnectedIp        types.String   `tfsdk:"last_connected_ip"`
-	AllowRelease           types.Bool     `tfsdk:"allow_release"`
+	EnableMdmDisownFlag    types.Bool     `tfsdk:"enable_mdm_disown_flag"`
 	CreatedDateTime        types.String   `tfsdk:"created_date_time"`
 	UpdatedDateTime        types.String   `tfsdk:"updated_date_time"`
 }
@@ -51,16 +50,16 @@ func (d *MdmServerDataSource) Metadata(ctx context.Context, req datasource.Metad
 
 func (d *MdmServerDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches information about a specific MDM server from Apple Business Manager.",
+		Description: "Fetches one MDM server (device management service) by ID, with the same attributes as the `axm_mdm_server` resource. Use `axm_mdm_servers` to find a server's ID by name, and `axm_mdm_server_devices` for the devices assigned to it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
-				Description: "The opaque resource ID that uniquely identifies the resource.",
+				Description: "The MDM server's ID, assigned by Apple: 32 upper-case hexadecimal characters.",
 			},
 			"timeouts": timeouts.Attributes(ctx),
 			"type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The type of the resource (mdmServers).",
+				Description: "The resource type. Always `mdmServers`.",
 			},
 			"server_name": schema.StringAttribute{
 				Computed:    true,
@@ -68,40 +67,36 @@ func (d *MdmServerDataSource) Schema(ctx context.Context, req datasource.SchemaR
 			},
 			"server_type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The type of MDM server: MDM, APPLE_CONFIGURATOR, APPLE_MDM. Read only.",
+				Description: "The server type: `MDM` for a server you add (every server `axm_mdm_server` creates), `APPLE_MDM` for Apple Business's built-in device management, or `APPLE_CONFIGURATOR` for the Apple Configurator service.",
 			},
 			"status": schema.StringAttribute{
 				Computed:    true,
-				Description: "The operational status of the MDM server. Read only.",
+				Description: "The server's status: `ACTIVE`, `INACTIVE` or `DELETED`.",
 			},
-			"device_count": schema.Int64Attribute{
-				Computed:    true,
-				Description: "The number of devices currently assigned to this MDM server. Read only.",
-			},
-			"default_product_families": schema.ListAttribute{
+			"default_product_families": schema.SetAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "The product families that are assigned by default to this MDM server. Read/update only.",
+				Description: "Device types for which this is the default MDM server, so that new devices of those types are assigned to it: any of `APPLE_TV`, `IPAD`, `IPHONE`, `IPOD`, `MAC`, `VISION`, `WATCH`. Apple spells these differently from `product_family` on `axm_org_devices` and `axm_mdm_devices`. Empty when it is the default for none.",
 			},
 			"last_connected_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The date and time the MDM server last connected to Apple's servers. Read only.",
+				Description: "When the MDM server last connected to Apple. Null if it never has; in testing it was null for the `APPLE_MDM` and `APPLE_CONFIGURATOR` servers. Whether this has the same 8-hour offset as `created_date_time` has not been checked.",
 			},
 			"last_connected_ip": schema.StringAttribute{
 				Computed:    true,
-				Description: "The IP address from which the MDM server last connected to Apple's servers. Read only.",
+				Description: "The IP address the MDM server last connected to Apple from. Null if it never has.",
 			},
-			"allow_release": schema.BoolAttribute{
+			"enable_mdm_disown_flag": schema.BoolAttribute{
 				Computed:    true,
-				Description: "A Boolean value that indicates whether the MDM server is allowed to disown its enrolled devices.",
+				Description: "Whether the MDM server may disown its devices, which most likely removes them from the organization permanently (the same outcome as the `axm_org_device_release` action). Apple's default is `true`.",
 			},
 			"created_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The date and time of the creation of the resource.",
+				Description: "When the server was created. Apple returns MDM server timestamps about 8 hours off: Pacific time labeled `Z` (UTC).",
 			},
 			"updated_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The date and time of the most-recent update for the resource.",
+				Description: "When the server was last updated. Apple returns MDM server timestamps about 8 hours off: Pacific time labeled `Z` (UTC).",
 			},
 		},
 	}
@@ -141,16 +136,21 @@ func (d *MdmServerDataSource) Read(ctx context.Context, req datasource.ReadReque
 	data.ServerName = types.StringValue(srv.Attributes.ServerName)
 	data.ServerType = types.StringValue(srv.Attributes.ServerType)
 	data.Status = common.StringPointerToTypesString(srv.Attributes.Status)
-	data.DeviceCount = types.Int64PointerValue(srv.Attributes.DeviceCount)
-	data.DefaultProductFamilies = common.StringsToList(ctx, srv.Attributes.DefaultProductFamilies)
+	families := srv.Attributes.DefaultProductFamilies
+	if families == nil {
+		families = []client.MdmServerProductFamily{}
+	}
+	familySet, diags := common.StringsToSet(families)
+	resp.Diagnostics.Append(diags...)
+	data.DefaultProductFamilies = familySet
 	data.LastConnectedDateTime = types.StringPointerValue(srv.Attributes.LastConnectedDateTime)
 	data.LastConnectedIp = types.StringPointerValue(srv.Attributes.LastConnectedIp)
-	data.AllowRelease = types.BoolPointerValue(srv.Attributes.EnableMdmDisownFlag)
+	data.EnableMdmDisownFlag = types.BoolPointerValue(srv.Attributes.EnableMdmDisownFlag)
 	data.CreatedDateTime = types.StringValue(srv.Attributes.CreatedDateTime)
 	data.UpdatedDateTime = types.StringValue(srv.Attributes.UpdatedDateTime)
 
 	tflog.Debug(ctx, "Read MDM server", map[string]any{
-		"server_id": data.ID.ValueString(),
+		"mdm_server_id": data.ID.ValueString(),
 	})
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)

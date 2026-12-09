@@ -9,9 +9,14 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/neilmartin83/terraform-provider-axm/internal/acctest"
+	"github.com/neilmartin83/terraform-provider-axm/internal/fakeapple"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/mdm_server"
 )
 
@@ -42,7 +47,7 @@ func TestMdmServerDataSourceSchema(t *testing.T) {
 		t.Error("expected 'id' to be Required")
 	}
 
-	computed := []string{"type", "server_name", "server_type", "status", "device_count", "default_product_families", "last_connected_date_time", "last_connected_ip", "allow_release", "created_date_time", "updated_date_time"}
+	computed := []string{"type", "server_name", "server_type", "status", "default_product_families", "last_connected_date_time", "last_connected_ip", "enable_mdm_disown_flag", "created_date_time", "updated_date_time"}
 	for _, name := range computed {
 		attr, ok := resp.Schema.Attributes[name]
 		if !ok {
@@ -53,6 +58,52 @@ func TestMdmServerDataSourceSchema(t *testing.T) {
 			t.Errorf("expected attribute %q to be Computed", name)
 		}
 	}
+	if _, ok := resp.Schema.Attributes["allow_release"]; ok {
+		t.Error("allow_release was renamed to enable_mdm_disown_flag and must be gone")
+	}
+	if _, ok := resp.Schema.Attributes["device_count"]; ok {
+		t.Error("device_count must be gone: Apple rejects deviceCount, so it was always null")
+	}
+	if _, ok := resp.Schema.Attributes["default_product_families"].(schema.SetAttribute); !ok {
+		t.Errorf("default_product_families must be a set like the resource's, got %T", resp.Schema.Attributes["default_product_families"])
+	}
+}
+
+func TestMdmServerDataSource_defaultProductFamilies(t *testing.T) {
+	s := fakeapple.New(t)
+	id := s.AddMdmServer("Server", "MAC", "IPAD")
+	empty := s.AddMdmServer("Empty")
+	acctest.UseFake(t, s)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: `
+data "axm_mdm_server" "test" { id = "` + id + `" }
+data "axm_mdm_server" "empty" { id = "` + empty + `" }
+`,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("data.axm_mdm_server.test", tfjsonpath.New("default_product_families"), knownvalue.SetExact([]knownvalue.Check{knownvalue.StringExact("IPAD"), knownvalue.StringExact("MAC")})),
+				statecheck.ExpectKnownValue("data.axm_mdm_server.empty", tfjsonpath.New("default_product_families"), knownvalue.SetSizeExact(0)),
+			},
+		}},
+	})
+}
+
+func TestMdmServerDataSource_enableMdmDisownFlag(t *testing.T) {
+	s := fakeapple.New(t)
+	id := s.AddMdmServer("Server")
+	acctest.UseFake(t, s)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: `data "axm_mdm_server" "test" { id = "` + id + `" }`,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("data.axm_mdm_server.test", tfjsonpath.New("enable_mdm_disown_flag"), knownvalue.Bool(true)),
+			},
+		}},
+	})
 }
 
 func TestAccMdmServerDataSource(t *testing.T) {
