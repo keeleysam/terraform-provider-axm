@@ -21,6 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+	"howett.net/plist"
 
 	"github.com/neilmartin83/terraform-provider-axm/internal/acctest"
 	"github.com/neilmartin83/terraform-provider-axm/internal/fakeapple"
@@ -520,6 +521,83 @@ func TestConfiguration_importByIdentity(t *testing.T) {
 				ImportStateKind:         resource.ImportCommandWithID,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"timeouts"},
+			},
+		},
+	})
+}
+
+// reformatProfile returns profile the way a server that parses and re-serializes it would store it: same property list, sorted keys and two-space indentation.
+func reformatProfile(t *testing.T, profile string) string {
+	t.Helper()
+	var v any
+	if _, err := plist.Unmarshal([]byte(profile), &v); err != nil {
+		t.Fatal(err)
+	}
+	out, err := plist.MarshalIndent(v, plist.XMLFormat, "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out) == profile {
+		t.Fatal("reformatting left the profile unchanged, so the test proves nothing")
+	}
+	return string(out)
+}
+
+func TestConfiguration_importReformattedNoUpdate(t *testing.T) {
+	s := fakeapple.New(t)
+	acctest.UseFake(t, s)
+	stored := reformatProfile(t, testProfile)
+	id := s.AddConfiguration("reformatted-cfg", []string{"PLATFORM_MACOS"}, stored, "reformatted.mobileconfig")
+	config := configurationConfig("reformatted-cfg", `["PLATFORM_MACOS"]`, testProfile, "reformatted.mobileconfig")
+	importBlock := fmt.Sprintf("import {\n  to = %s\n  identity = {\n    id = %q\n  }\n}\n", addr, id)
+	changed := strings.Replace(testProfile, "Test Network", "Other Network", 1)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             checkDeleted(s, &id),
+		Steps: []resource.TestStep{
+			{
+				Config: importBlock + config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionNoop)},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectIdentity(addr, map[string]knownvalue.Check{"id": knownvalue.StringExact(id)}),
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("configuration_profile"), knownvalue.StringExact(stored)),
+				},
+			},
+			{
+				Config: config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: check(func() error {
+					if n := s.CountRequests("PATCH", "/v1/configurations"); n != 0 {
+						return fmt.Errorf("an equivalent profile sent %d PATCH requests", n)
+					}
+					return nil
+				}),
+			},
+			{
+				Config: configurationConfig("reformatted-cfg", `["PLATFORM_MACOS"]`, changed, "reformatted.mobileconfig"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),
+						plancheck.ExpectUnknownValue(addr, tfjsonpath.New("updated_date_time")),
+					},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("configuration_profile"), knownvalue.StringExact(changed)),
+				},
+				Check: check(func() error {
+					if n := s.CountRequests("PATCH", "/v1/configurations"); n != 1 {
+						return fmt.Errorf("a changed profile sent %d PATCH requests, want 1", n)
+					}
+					if p := s.Configuration(id).Profile; p != changed {
+						return fmt.Errorf("Apple has profile:\n%s", p)
+					}
+					return nil
+				}),
 			},
 		},
 	})

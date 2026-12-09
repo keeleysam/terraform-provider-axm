@@ -35,6 +35,7 @@ const (
 var _ resource.Resource = &ConfigurationResource{}
 var _ resource.ResourceWithIdentity = &ConfigurationResource{}
 var _ resource.ResourceWithImportState = &ConfigurationResource{}
+var _ resource.ResourceWithModifyPlan = &ConfigurationResource{}
 
 // NewConfigurationResource returns a new resource for managing Configurations.
 func NewConfigurationResource() resource.Resource {
@@ -84,9 +85,10 @@ func (r *ConfigurationResource) Schema(ctx context.Context, req resource.SchemaR
 				PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
 			},
 			"configuration_profile": schema.StringAttribute{
-				Required:    true,
-				CustomType:  plistType{},
-				Description: "The configuration profile in Apple property list (.plist) XML format. Apple may return the profile reformatted; differences in whitespace, key order or header that leave the property list unchanged are not drift.",
+				Required:      true,
+				CustomType:    plistType{},
+				Description:   "The configuration profile in Apple property list (.plist) XML format. Apple may return the profile reformatted; differences in whitespace, key order or header that leave the property list unchanged are not drift.",
+				PlanModifiers: []planmodifier.String{keepEquivalentPlist{}},
 			},
 			"filename": schema.StringAttribute{
 				Required:    true,
@@ -136,4 +138,20 @@ func (r *ConfigurationResource) Configure(ctx context.Context, req resource.Conf
 
 func (r *ConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("id"), path.Root("id"), req, resp)
+}
+
+// ModifyPlan keeps updated_date_time from state when nothing sent to Apple changes. The framework marks it unknown before attribute plan modifiers run whenever the raw plan differs from state, which happens when keepEquivalentPlist swaps a reformatted profile back to the state value, so without this an equivalent profile would still plan an update.
+func (r *ConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state ConfigurationModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if plan.Name.Equal(state.Name) && plan.Filename.Equal(state.Filename) && plan.ConfigurationProfile.Equal(state.ConfigurationProfile) && plan.ConfiguredForPlatforms.Equal(state.ConfiguredForPlatforms) {
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("updated_date_time"), state.UpdatedDateTime)...)
+	}
 }

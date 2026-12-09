@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"howett.net/plist"
@@ -119,4 +120,26 @@ func decodePlist(s string) (any, bool) {
 		return nil, false
 	}
 	return v, true
+}
+
+// keepEquivalentPlist is a plan modifier that plans the prior state value when the configured profile is the same property list, so a profile Apple stored reformatted (after an import or a 1.x upgrade) does not plan an update. Terraform accepts a planned value equal to prior state for a non-computed attribute.
+type keepEquivalentPlist struct{}
+
+var _ planmodifier.String = keepEquivalentPlist{}
+
+func (m keepEquivalentPlist) Description(ctx context.Context) string {
+	return "Keeps the prior value when the configured property list has the same contents."
+}
+
+func (m keepEquivalentPlist) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (m keepEquivalentPlist) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.StateValue.IsNull() || req.StateValue.IsUnknown() || req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if plistEqual(req.StateValue.ValueString(), req.ConfigValue.ValueString()) {
+		resp.PlanValue = req.StateValue
+	}
 }
