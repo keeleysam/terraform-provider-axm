@@ -5,6 +5,7 @@ package configuration
 
 import (
 	"context"
+	"regexp"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
@@ -32,6 +33,9 @@ const (
 	defaultDeleteTimeout      = 10 * time.Minute
 )
 
+// mobileconfigSuffix matches the file names Apple accepts for a configuration profile.
+var mobileconfigSuffix = regexp.MustCompile(`\.mobileconfig$`)
+
 var _ resource.Resource = &ConfigurationResource{}
 var _ resource.ResourceWithIdentity = &ConfigurationResource{}
 var _ resource.ResourceWithImportState = &ConfigurationResource{}
@@ -53,27 +57,27 @@ func (r *ConfigurationResource) Metadata(ctx context.Context, req resource.Metad
 
 func (r *ConfigurationResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages a custom setting Configuration (a configuration profile) in Apple Business Manager.",
+		Description: "Manages a custom setting Configuration (a configuration profile) in Apple Business. Only `CUSTOM_SETTING` Configurations can be created or changed through the API; Apple's other Configuration types are read-only. Requires `scope = \"business.api\"` (Apple Business only).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The Configuration ID.",
+				Description:   "The Configuration's ID, assigned by Apple.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"name": schema.StringAttribute{
 				Required:    true,
-				Description: "The Configuration name.",
+				Description: "The Configuration's name.",
 			},
 			"type": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The Configuration type. The API only creates CUSTOM_SETTING configurations.",
+				Description:   "The Configuration's type, always `CUSTOM_SETTING` for a Configuration this resource manages.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"configured_for_platforms": schema.SetAttribute{
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
-				Description: "Platforms that the Configuration targets: PLATFORM_MACOS, PLATFORM_IOS, PLATFORM_TVOS or PLATFORM_VISIONOS. Set it to an empty list to clear the platforms; leaving it out keeps whatever Apple has.",
+				Description: "Platforms the Configuration targets: `PLATFORM_MACOS`, `PLATFORM_IOS` (iOS and iPadOS), `PLATFORM_TVOS` or `PLATFORM_VISIONOS`. The profile must be valid on every platform listed. When omitted at create, Apple works the platforms out from the profile's payloads. When omitted, Terraform never sends or compares this value, so changes made in Apple Business are kept. This is an exception to the rule that fields on the object itself are managed: Apple detects platforms only at create and has no way to detect them again on update. An empty set sends an empty list, whose effect Apple does not document.",
 				Validators: []validator.Set{
 					setvalidator.ValueStringsAre(stringvalidator.OneOf(
 						string(client.ConfigurationPlatformMacOS),
@@ -87,27 +91,36 @@ func (r *ConfigurationResource) Schema(ctx context.Context, req resource.SchemaR
 			"configuration_profile": schema.StringAttribute{
 				Required:      true,
 				CustomType:    plistType{},
-				Description:   "The configuration profile in Apple property list (.plist) XML format. Apple may return the profile reformatted; differences in whitespace, key order or header that leave the property list unchanged are not drift.",
+				Description:   "The configuration profile in Apple property list (.plist) XML format. Apple validates it and refuses a profile that is not valid on every platform the Configuration targets. Apple may return the profile reformatted; differences in whitespace, key order or header that leave the property list unchanged are not drift. The profile is stored in state and shown in plans, so keep secrets such as Wi-Fi passwords out of it or treat state as sensitive.",
 				PlanModifiers: []planmodifier.String{keepEquivalentPlist{}},
 			},
 			"filename": schema.StringAttribute{
-				Required:    true,
-				Description: "The filename for the configuration profile (for example, Settings.mobileconfig).",
+				Optional:    true,
+				Computed:    true,
+				Description: "The profile's file name, which must end in `.mobileconfig` (for example `Settings.mobileconfig`). When omitted at create, Apple generates one from the Configuration's ID. When omitted, Terraform never sends or compares this value, so changes made in Apple Business are kept.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(mobileconfigSuffix, "must end in .mobileconfig, as Apple requires"),
+				},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"created_date_time": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The date and time the Configuration was created.",
+				Description:   "When the Configuration was created.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"updated_date_time": schema.StringAttribute{
 				Computed:    true,
-				Description: "The date and time the Configuration was last updated.",
+				Description: "When the Configuration was last updated.",
 			},
 			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
-				Create: true,
-				Read:   true,
-				Update: true,
-				Delete: true,
+				Create:            true,
+				Read:              true,
+				Update:            true,
+				Delete:            true,
+				CreateDescription: "How long to wait for the create, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				ReadDescription:   "How long to wait for a read, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				UpdateDescription: "How long to wait for an update, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				DeleteDescription: "How long to wait for the delete, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
 			}),
 		},
 	}
@@ -117,7 +130,7 @@ func (r *ConfigurationResource) IdentitySchema(ctx context.Context, req resource
 	resp.IdentitySchema = identityschema.Schema{
 		Attributes: map[string]identityschema.Attribute{
 			"id": identityschema.StringAttribute{
-				Description:       "Configuration ID used to uniquely identify the Configuration.",
+				Description:       "The Configuration's ID, assigned by Apple.",
 				RequiredForImport: true,
 			},
 		},
@@ -151,7 +164,12 @@ func (r *ConfigurationResource) ModifyPlan(ctx context.Context, req resource.Mod
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if plan.Name.Equal(state.Name) && plan.Filename.Equal(state.Filename) && plan.ConfigurationProfile.Equal(state.ConfigurationProfile) && plan.ConfiguredForPlatforms.Equal(state.ConfiguredForPlatforms) {
+	if appleFieldsUnchanged(plan, state) {
 		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("updated_date_time"), state.UpdatedDateTime)...)
 	}
+}
+
+// appleFieldsUnchanged reports whether plan sends nothing new to Apple: every attribute in the PATCH body equals state. Only timeouts may differ.
+func appleFieldsUnchanged(plan, state ConfigurationModel) bool {
+	return plan.Name.Equal(state.Name) && plan.Filename.Equal(state.Filename) && plan.ConfigurationProfile.Equal(state.ConfigurationProfile) && plan.ConfiguredForPlatforms.Equal(state.ConfiguredForPlatforms)
 }

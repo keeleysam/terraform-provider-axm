@@ -58,7 +58,7 @@ func TestConfigurationResourceSchema(t *testing.T) {
 		{"type", false, false, true},
 		{"configured_for_platforms", false, true, true},
 		{"configuration_profile", true, false, false},
-		{"filename", true, false, false},
+		{"filename", false, true, true},
 		{"created_date_time", false, false, true},
 		{"updated_date_time", false, false, true},
 		{"timeouts", false, true, false},
@@ -344,19 +344,78 @@ resource "axm_configuration" "test" {
 				ExpectError: regexp.MustCompile(`The argument "configuration_profile" is required`),
 			},
 			{
-				Config: fmt.Sprintf(`
-resource "axm_configuration" "test" {
-  name                  = "no-filename"
-  configuration_profile = %q
-}
-`, testProfile),
-				ExpectError: regexp.MustCompile(`The argument "filename" is required`),
+				Config:      configurationConfig("bad-filename", `["PLATFORM_MACOS"]`, testProfile, "Settings.plist"),
+				ExpectError: regexp.MustCompile(`(?s)Attribute filename must end in \.mobileconfig`),
 			},
 		},
 	})
 	if n := s.CountRequests("POST", "/v1/configurations"); n != 0 {
 		t.Fatalf("%d create requests were sent for an invalid config", n)
 	}
+}
+
+// TestConfiguration_filenameOptional checks that filename can be left out: the create does not send one, the name Apple generates is recorded, and later applies neither send it nor show it as drift, even after it is changed outside Terraform.
+func TestConfiguration_filenameOptional(t *testing.T) {
+	s := fakeapple.New(t)
+	acctest.UseFake(t, s)
+	var id string
+	config := func(name string) string {
+		return fmt.Sprintf(`
+resource "axm_configuration" "test" {
+  name                  = %q
+  configuration_profile = %q
+}
+`, name, testProfile)
+	}
+	sentFilename := func(method, prefix string) error {
+		for _, r := range s.Requests() {
+			if r.Method == method && strings.HasPrefix(r.Path, prefix) && strings.Contains(r.Body, `"filename"`) {
+				return fmt.Errorf("%s %s sent a filename although none is in config: %s", method, r.Path, r.Body)
+			}
+		}
+		return nil
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             checkDeleted(s, &id),
+		Steps: []resource.TestStep{
+			{
+				Config: config("no-filename"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectUnknownValue(addr, tfjsonpath.New("filename"))},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					captureID(addr, &id),
+					func(st *terraform.State) error {
+						if err := sentFilename("POST", "/v1/configurations"); err != nil {
+							return err
+						}
+						return resource.TestCheckResourceAttr(addr, "filename", id+".mobileconfig")(st)
+					},
+				),
+			},
+			{
+				Config:   config("no-filename"),
+				PlanOnly: true,
+			},
+			{
+				Config: config("no-filename-renamed"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
+				},
+				Check: check(func() error {
+					if err := sentFilename("PATCH", "/v1/configurations/"); err != nil {
+						return err
+					}
+					if st := s.Configuration(id); st.Name != "no-filename-renamed" || st.Filename != id+".mobileconfig" {
+						return fmt.Errorf("fake name %q, filename %q; want the rename and Apple's generated filename kept", st.Name, st.Filename)
+					}
+					return nil
+				}),
+			},
+		},
+	})
 }
 
 func TestConfiguration_createReadBackFailureKeepsState(t *testing.T) {
@@ -595,6 +654,54 @@ func TestConfiguration_importReformattedNoUpdate(t *testing.T) {
 					}
 					if p := s.Configuration(id).Profile; p != changed {
 						return fmt.Errorf("Apple has profile:\n%s", p)
+					}
+					return nil
+				}),
+			},
+		},
+	})
+}
+
+func TestConfiguration_timeoutsOnlyChangeNoPatch(t *testing.T) {
+	s := fakeapple.New(t)
+	acctest.UseFake(t, s)
+	var id string
+	withTimeouts := func(update string) string {
+		return fmt.Sprintf(`
+resource "axm_configuration" "test" {
+  name                     = "timeouts"
+  configured_for_platforms = ["PLATFORM_MACOS"]
+  configuration_profile    = %q
+  filename                 = "timeouts.mobileconfig"
+  timeouts = {
+    update = %q
+  }
+}
+`, testProfile, update)
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             checkDeleted(s, &id),
+		Steps: []resource.TestStep{
+			{
+				Config: withTimeouts("5m"),
+				Check:  captureID(addr, &id),
+			},
+			{
+				Config: withTimeouts("7m"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),
+						plancheck.ExpectKnownValue(addr, tfjsonpath.New("updated_date_time"), knownvalue.NotNull()),
+					},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("timeouts").AtMapKey("update"), knownvalue.StringExact("7m")),
+				},
+				Check: check(func() error {
+					if n := s.CountRequests("PATCH", "/v1/configurations"); n != 0 {
+						return fmt.Errorf("a timeouts-only change sent %d PATCH requests", n)
 					}
 					return nil
 				}),

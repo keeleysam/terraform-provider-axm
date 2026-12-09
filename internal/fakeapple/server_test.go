@@ -767,6 +767,16 @@ func TestFakeConfigurationLifecycle(t *testing.T) {
 	if _, err := create(client.ConfigurationCreateRequestAttributes{Type: "CUSTOM_SETTING", Name: "x", CustomSettingsValues: client.CustomSettingsValues{ConfigurationProfile: "not a plist <", Filename: "x.mobileconfig"}}); err == nil || apiError(t, err).Code != "ENTITY_ERROR.ATTRIBUTE.INVALID" {
 		t.Fatalf("bad profile: err = %v, want ENTITY_ERROR.ATTRIBUTE.INVALID", err)
 	}
+	if _, err := create(client.ConfigurationCreateRequestAttributes{Type: "CUSTOM_SETTING", Name: "x", CustomSettingsValues: client.CustomSettingsValues{ConfigurationProfile: fakeProfile, Filename: "x.plist"}}); err == nil || apiError(t, err).Code != "ENTITY_ERROR.ATTRIBUTE.INVALID" {
+		t.Fatalf("filename without .mobileconfig: err = %v, want ENTITY_ERROR.ATTRIBUTE.INVALID", err)
+	}
+	generated, err := create(client.ConfigurationCreateRequestAttributes{Type: "CUSTOM_SETTING", Name: "x", CustomSettingsValues: client.CustomSettingsValues{ConfigurationProfile: fakeProfile}})
+	if err != nil {
+		t.Fatalf("create without a filename: %v", err)
+	}
+	if want := generated.ID + ".mobileconfig"; generated.Attributes.CustomSettingsValues == nil || generated.Attributes.CustomSettingsValues.Filename != want {
+		t.Fatalf("create without a filename returned %+v, want filename %q", generated.Attributes.CustomSettingsValues, want)
+	}
 
 	created, err := create(client.ConfigurationCreateRequestAttributes{
 		Type: "CUSTOM_SETTING", Name: "cfg", ConfiguredForPlatforms: []client.ConfigurationPlatform{"PLATFORM_IOS", "PLATFORM_MACOS"},

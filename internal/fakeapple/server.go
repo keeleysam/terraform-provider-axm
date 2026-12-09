@@ -400,8 +400,10 @@ func (s *Server) paginate(w http.ResponseWriter, r *http.Request, total int) (st
 	return start, end, map[string]any{"paging": paging}, links, true
 }
 
+const timestampLayout = "2006-01-02T15:04:05.000Z"
+
 func now() string {
-	return time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	return time.Now().UTC().Format(timestampLayout)
 }
 
 func randomHex(n int) string {

@@ -117,14 +117,21 @@ func (r *ConfigurationResource) Read(ctx context.Context, req resource.ReadReque
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Update updates an existing Configuration.
+// Update updates an existing Configuration. When only timeouts changed it sends nothing to Apple and keeps every other attribute from state, matching the plan ModifyPlan produced. filename and configured_for_platforms are sent only when they are set in config.
 func (r *ConfigurationResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan ConfigurationModel
-	var state ConfigurationModel
+	var plan, state, config ConfigurationModel
 
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if appleFieldsUnchanged(plan, state) {
+		newState := state
+		newState.Timeouts = ensureConfigurationTimeouts(plan.Timeouts)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 		return
 	}
 
@@ -141,10 +148,17 @@ func (r *ConfigurationResource) Update(ctx context.Context, req resource.UpdateR
 	updateCtx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
+	// filename and configured_for_platforms are sent only when set in config: when omitted they are not managed, and the plan holds Apple's values only to avoid a diff.
 	name := plan.Name.ValueString()
 	customSettings := client.CustomSettingsValues{
 		ConfigurationProfile: plan.ConfigurationProfile.ValueString(),
-		Filename:             plan.Filename.ValueString(),
+	}
+	if !config.Filename.IsNull() {
+		customSettings.Filename = plan.Filename.ValueString()
+	}
+	var platforms []client.ConfigurationPlatform
+	if !config.ConfiguredForPlatforms.IsNull() {
+		platforms = platformsForUpdate(plan.ConfiguredForPlatforms)
 	}
 
 	updateRequest := client.ConfigurationUpdateRequest{
@@ -153,7 +167,7 @@ func (r *ConfigurationResource) Update(ctx context.Context, req resource.UpdateR
 			ID:   state.ID.ValueString(),
 			Attributes: client.ConfigurationUpdateRequestAttributes{
 				Name:                   &name,
-				ConfiguredForPlatforms: platformsForUpdate(plan.ConfiguredForPlatforms),
+				ConfiguredForPlatforms: platforms,
 				CustomSettingsValues:   &customSettings,
 			},
 		},

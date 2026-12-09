@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
+	"time"
 
 	"howett.net/plist"
 )
@@ -210,7 +212,7 @@ func (s *Server) validPlatforms(w http.ResponseWriter, platforms *[]string) bool
 	return true
 }
 
-// createConfiguration accepts only custom-setting configurations with a configuration profile and filename, the only kind the API creates.
+// createConfiguration accepts only custom-setting configurations with a configuration profile, the only kind the API creates. The filename is optional and must end in .mobileconfig; when it is left out a default is made from the ID, as Apple does (the exact form of Apple's default is not known, so the fake uses <ID>.mobileconfig).
 func (s *Server) createConfiguration(w http.ResponseWriter, r *http.Request) {
 	var req configurationRequest
 	if !s.decodeBody(w, r, &req) {
@@ -231,8 +233,8 @@ func (s *Server) createConfiguration(w http.ResponseWriter, r *http.Request) {
 	case cs == nil || cs.ConfigurationProfile == nil || *cs.ConfigurationProfile == "":
 		s.entityError(w, "ATTRIBUTE.REQUIRED", "The attribute 'customSettingsValues.configurationProfile' is required")
 		return
-	case cs.Filename == nil || *cs.Filename == "":
-		s.entityError(w, "ATTRIBUTE.REQUIRED", "The attribute 'customSettingsValues.filename' is required")
+	case cs.Filename != nil && !strings.HasSuffix(*cs.Filename, ".mobileconfig"):
+		s.entityError(w, "ATTRIBUTE.INVALID", "The attribute 'customSettingsValues.filename' must end in '.mobileconfig'")
 		return
 	}
 	if !s.validPlatforms(w, a.ConfiguredForPlatforms) {
@@ -247,11 +249,18 @@ func (s *Server) createConfiguration(w http.ResponseWriter, r *http.Request) {
 	if a.ConfiguredForPlatforms != nil {
 		platforms = *a.ConfiguredForPlatforms
 	}
-	c := s.newConfiguration(*a.Name, platforms, profile, *cs.Filename)
+	var filename string
+	if cs.Filename != nil {
+		filename = *cs.Filename
+	}
+	c := s.newConfiguration(*a.Name, platforms, profile, filename)
+	if c.Filename == "" {
+		c.Filename = c.id + ".mobileconfig"
+	}
 	s.writeConfiguration(w, http.StatusCreated, c, s.URL+"/v1/configurations")
 }
 
-// updateConfiguration applies a PATCH atomically. An empty configuredForPlatforms list clears the platforms; an absent one leaves them alone.
+// updateConfiguration applies a PATCH atomically and always moves updatedDateTime forward, even when nothing changed. An empty configuredForPlatforms list clears the platforms; an absent one leaves them alone.
 func (s *Server) updateConfiguration(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	c := s.liveConfiguration(id)
@@ -278,8 +287,8 @@ func (s *Server) updateConfiguration(w http.ResponseWriter, r *http.Request) {
 	case a.Name != nil && *a.Name == "":
 		s.entityError(w, "ATTRIBUTE.INVALID", "The attribute 'name' must not be empty")
 		return
-	case cs != nil && cs.Filename != nil && *cs.Filename == "":
-		s.entityError(w, "ATTRIBUTE.INVALID", "The attribute 'customSettingsValues.filename' must not be empty")
+	case cs != nil && cs.Filename != nil && !strings.HasSuffix(*cs.Filename, ".mobileconfig"):
+		s.entityError(w, "ATTRIBUTE.INVALID", "The attribute 'customSettingsValues.filename' must end in '.mobileconfig'")
 		return
 	}
 	if !s.validPlatforms(w, a.ConfiguredForPlatforms) {
@@ -304,7 +313,7 @@ func (s *Server) updateConfiguration(w http.ResponseWriter, r *http.Request) {
 	if cs != nil && cs.Filename != nil {
 		c.Filename = *cs.Filename
 	}
-	c.updated = now()
+	c.updated = later(c.updated)
 	s.writeConfiguration(w, http.StatusOK, c, s.URL+r.URL.Path)
 }
 
@@ -317,4 +326,17 @@ func (s *Server) deleteConfiguration(w http.ResponseWriter, r *http.Request) {
 	}
 	c.Deleted = true
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// later returns the current time, or one millisecond after prev when the clock has not moved past it, so every write changes the timestamp.
+func later(prev string) string {
+	ts := now()
+	if ts > prev {
+		return ts
+	}
+	p, err := time.Parse(timestampLayout, prev)
+	if err != nil {
+		return ts
+	}
+	return p.Add(time.Millisecond).Format(timestampLayout)
 }

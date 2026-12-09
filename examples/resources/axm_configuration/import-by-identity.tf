@@ -1,0 +1,7 @@
+# Import an existing custom setting Configuration by its ID, which the axm_configurations data source lists.
+import {
+  to = axm_configuration.screensaver
+  identity = {
+    id = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+  }
+}
