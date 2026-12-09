@@ -5,6 +5,7 @@ package provider_test
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"testing"
 
@@ -127,32 +128,29 @@ func TestProviderResources(t *testing.T) {
 	}
 }
 
-func TestProviderDataSources(t *testing.T) {
+// TestDataSourceNames pins the data source type names to the 2.0 list: the old 1.x names are gone, renamed to Apple's API names.
+func TestDataSourceNames(t *testing.T) {
 	p := provider.New("test")()
 	ctx := context.Background()
 	dataSources := p.DataSources(ctx)
 
-	if len(dataSources) != 27 {
-		t.Fatalf("expected 27 data sources, got %d", len(dataSources))
-	}
-
 	expected := []string{
 		"axm_app",
-		"axm_apple_device_management_device",
-		"axm_apple_device_management_devices",
 		"axm_apps",
 		"axm_audit_events",
 		"axm_blueprint",
 		"axm_blueprints",
 		"axm_configuration",
 		"axm_configurations",
-		"axm_device_management_service",
-		"axm_device_management_service_serial_numbers",
-		"axm_device_management_services",
-		"axm_organization_device",
-		"axm_organization_device_applecare_coverage",
-		"axm_organization_device_assigned_server_information",
-		"axm_organization_devices",
+		"axm_mdm_device",
+		"axm_mdm_devices",
+		"axm_mdm_server",
+		"axm_mdm_server_devices",
+		"axm_mdm_servers",
+		"axm_org_device",
+		"axm_org_device_applecare_coverage",
+		"axm_org_device_assigned_server",
+		"axm_org_devices",
 		"axm_organizational_unit",
 		"axm_organizational_units",
 		"axm_package",
@@ -175,13 +173,8 @@ func TestProviderDataSources(t *testing.T) {
 	}
 
 	sort.Strings(got)
-	if len(got) != len(expected) {
-		t.Fatalf("expected %d data sources, got %d", len(expected), len(got))
-	}
-	for i := range expected {
-		if got[i] != expected[i] {
-			t.Errorf("data source[%d]: expected %q, got %q", i, expected[i], got[i])
-		}
+	if !slices.Equal(got, expected) {
+		t.Errorf("data source type names differ from the 2.0 list\ngot:  %v\nwant: %v", got, expected)
 	}
 }
 
@@ -229,9 +222,9 @@ func TestAccProviderConfiguresSuccessfully(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: `
-					data "axm_device_management_services" "test" {}
+					data "axm_mdm_servers" "test" {}
 				`,
-				Check: resource.TestCheckResourceAttrSet("data.axm_device_management_services.test", "id"),
+				Check: resource.TestCheckResourceAttrSet("data.axm_mdm_servers.test", "id"),
 			},
 		},
 	})

@@ -18,7 +18,7 @@ import (
 	"github.com/neilmartin83/terraform-provider-axm/internal/fakeapple"
 )
 
-const accessTokenTestConfig = `data "axm_device_management_services" "all" {}`
+const accessTokenTestConfig = `data "axm_mdm_servers" "all" {}`
 
 // unsetKeyCredentials clears the key credentials acctest.UseFake sets, leaving only what the test supplies.
 func unsetKeyCredentials(t *testing.T) {
@@ -39,7 +39,7 @@ func TestAccessTokenUsedWithoutTokenRequest(t *testing.T) {
 		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{{
 			Config: accessTokenTestConfig,
-			Check:  resource.TestCheckResourceAttr("data.axm_device_management_services.all", "servers.#", "1"),
+			Check:  resource.TestCheckResourceAttr("data.axm_mdm_servers.all", "servers.#", "1"),
 		}},
 	})
 
@@ -76,7 +76,7 @@ func TestAccessTokenRejectedFallsBackToKey(t *testing.T) {
 	}
 	failOnErrorDiagnostics(t, "ConfigureProvider", configured.Diagnostics)
 
-	const typeName = "axm_device_management_services"
+	const typeName = "axm_mdm_servers"
 	read, err := server.ReadDataSource(ctx, &tfprotov6.ReadDataSourceRequest{
 		TypeName: typeName,
 		Config:   nullConfig(t, schemas.DataSourceSchemas[typeName]),

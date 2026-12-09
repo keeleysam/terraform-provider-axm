@@ -30,8 +30,8 @@ Fetches information about a specific Blueprint from Apple Business Manager.
 - `configuration_ids` (Set of String) Configuration IDs associated with the Blueprint.
 - `created_date_time` (String) The date and time the Blueprint was created.
 - `description` (String) The Blueprint description.
-- `device_ids` (Set of String) Device IDs associated with the Blueprint.
 - `name` (String) The Blueprint name.
+- `org_device_ids` (Set of String) Device serial numbers (orgDevices IDs) associated with the Blueprint.
 - `package_ids` (Set of String) Package IDs associated with the Blueprint.
 - `status` (String) The current status of the Blueprint.
 - `updated_date_time` (String) The date and time the Blueprint was last updated.

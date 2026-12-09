@@ -42,7 +42,7 @@ type BlueprintDataSourceModel struct {
 	AppIDs              types.Set      `tfsdk:"app_ids"`
 	ConfigurationIDs    types.Set      `tfsdk:"configuration_ids"`
 	PackageIDs          types.Set      `tfsdk:"package_ids"`
-	DeviceIDs           types.Set      `tfsdk:"device_ids"`
+	OrgDeviceIDs        types.Set      `tfsdk:"org_device_ids"`
 	UserIDs             types.Set      `tfsdk:"user_ids"`
 	UserGroupIDs        types.Set      `tfsdk:"user_group_ids"`
 }
@@ -99,10 +99,10 @@ func (d *BlueprintDataSource) Schema(ctx context.Context, req datasource.SchemaR
 				Computed:    true,
 				Description: "Package IDs associated with the Blueprint.",
 			},
-			"device_ids": schema.SetAttribute{
+			"org_device_ids": schema.SetAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
-				Description: "Device IDs associated with the Blueprint.",
+				Description: "Device serial numbers (orgDevices IDs) associated with the Blueprint.",
 			},
 			"user_ids": schema.SetAttribute{
 				ElementType: types.StringType,
@@ -171,7 +171,7 @@ func (d *BlueprintDataSource) Read(ctx context.Context, req datasource.ReadReque
 		{relationshipApps, &data.AppIDs},
 		{relationshipConfigurations, &data.ConfigurationIDs},
 		{relationshipPackages, &data.PackageIDs},
-		{relationshipOrgDevices, &data.DeviceIDs},
+		{relationshipOrgDevices, &data.OrgDeviceIDs},
 		{relationshipUsers, &data.UserIDs},
 		{relationshipUserGroups, &data.UserGroupIDs},
 	}

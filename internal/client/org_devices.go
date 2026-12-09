@@ -64,8 +64,6 @@ type DeviceAttribute struct {
 	WifiMacAddress               string   `json:"wifiMacAddress,omitempty"`
 	BluetoothMacAddress          string   `json:"bluetoothMacAddress,omitempty"`
 	EthernetMacAddress           []string `json:"ethernetMacAddress,omitempty"`
-	ReleaserEntityType           string   `json:"releaserEntityType,omitempty"`
-	ReleaserID                   string   `json:"releaserId,omitempty"`
 	IsMdmMigrationCapable        bool     `json:"isMdmMigrationCapable"`
 	MdmMigrationStatus           string   `json:"mdmMigrationStatus,omitempty"`
 	MdmMigrationDeadlineDateTime string   `json:"mdmMigrationDeadlineDateTime,omitempty"`

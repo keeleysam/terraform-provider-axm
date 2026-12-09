@@ -57,7 +57,7 @@ func TestBlueprintDataSourceSchema(t *testing.T) {
 		"id", "timeouts", "name", "description", "status",
 		"app_license_deficient", "created_date_time", "updated_date_time",
 		"app_ids", "configuration_ids", "package_ids",
-		"device_ids", "user_ids", "user_group_ids",
+		"org_device_ids", "user_ids", "user_group_ids",
 	}
 	for _, name := range expectedAttrs {
 		if _, ok := resp.Schema.Attributes[name]; !ok {

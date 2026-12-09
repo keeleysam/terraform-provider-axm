@@ -23,23 +23,21 @@ import (
 
 	"github.com/neilmartin83/terraform-provider-axm/internal/client"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/app"
-	"github.com/neilmartin83/terraform-provider-axm/internal/resources/apple_device_management_device"
-	"github.com/neilmartin83/terraform-provider-axm/internal/resources/apple_device_management_devices"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/apps"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/audit_events"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/blueprint"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/blueprints"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/configuration"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/configurations"
-	"github.com/neilmartin83/terraform-provider-axm/internal/resources/device_management_service"
-	"github.com/neilmartin83/terraform-provider-axm/internal/resources/device_management_service_serialnumbers"
-	"github.com/neilmartin83/terraform-provider-axm/internal/resources/device_management_services"
+	"github.com/neilmartin83/terraform-provider-axm/internal/resources/mdm_device"
+	"github.com/neilmartin83/terraform-provider-axm/internal/resources/mdm_devices"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/mdm_server"
+	"github.com/neilmartin83/terraform-provider-axm/internal/resources/mdm_server_devices"
+	"github.com/neilmartin83/terraform-provider-axm/internal/resources/mdm_servers"
+	"github.com/neilmartin83/terraform-provider-axm/internal/resources/org_device"
+	"github.com/neilmartin83/terraform-provider-axm/internal/resources/org_device_applecare_coverage"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/org_device_assigned_server"
-	"github.com/neilmartin83/terraform-provider-axm/internal/resources/organization_device"
-	"github.com/neilmartin83/terraform-provider-axm/internal/resources/organization_device_applecare_coverage"
-	"github.com/neilmartin83/terraform-provider-axm/internal/resources/organization_device_assigned_server_information"
-	"github.com/neilmartin83/terraform-provider-axm/internal/resources/organization_devices"
+	"github.com/neilmartin83/terraform-provider-axm/internal/resources/org_devices"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/organizational_unit"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/organizational_units"
 	packageinfo "github.com/neilmartin83/terraform-provider-axm/internal/resources/package"
@@ -297,8 +295,8 @@ func (p *AxmProvider) Resources(ctx context.Context) []func() resource.Resource 
 
 func (p *AxmProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
-		apple_device_management_device.NewAppleDeviceManagementDeviceDataSource,
-		apple_device_management_devices.NewAppleDeviceManagementDevicesDataSource,
+		mdm_device.NewMdmDeviceDataSource,
+		mdm_devices.NewMdmDevicesDataSource,
 		app.NewAppDataSource,
 		apps.NewAppsDataSource,
 		audit_events.NewAuditEventsDataSource,
@@ -306,15 +304,15 @@ func (p *AxmProvider) DataSources(ctx context.Context) []func() datasource.DataS
 		blueprints.NewBlueprintsDataSource,
 		configuration.NewConfigurationDataSource,
 		configurations.NewConfigurationsDataSource,
-		organization_device.NewOrganizationDeviceDataSource,
-		organization_devices.NewOrganizationDevicesDataSource,
+		org_device.NewOrgDeviceDataSource,
+		org_devices.NewOrgDevicesDataSource,
 		organizational_unit.NewOrganizationalUnitDataSource,
 		organizational_units.NewOrganizationalUnitsDataSource,
-		device_management_service.NewDeviceManagementServiceDataSource,
-		device_management_services.NewDeviceManagementServicesDataSource,
-		device_management_service_serialnumbers.NewDeviceManagementServiceSerialNumbersDataSource,
-		organization_device_assigned_server_information.NewOrganizationDeviceAssignedServerInformationDataSource,
-		organization_device_applecare_coverage.NewOrganizationDeviceAppleCareCoverageDataSource,
+		mdm_server.NewMdmServerDataSource,
+		mdm_servers.NewMdmServersDataSource,
+		mdm_server_devices.NewMdmServerDevicesDataSource,
+		org_device_assigned_server.NewOrgDeviceAssignedServerDataSource,
+		org_device_applecare_coverage.NewOrgDeviceAppleCareCoverageDataSource,
 		packageinfo.NewPackageDataSource,
 		packages.NewPackagesDataSource,
 		user.NewUserDataSource,

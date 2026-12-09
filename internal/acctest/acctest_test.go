@@ -24,11 +24,11 @@ func TestUseFake(t *testing.T) {
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{{
-			Config: `data "axm_device_management_services" "all" {}`,
+			Config: `data "axm_mdm_servers" "all" {}`,
 			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("data.axm_device_management_services.all", "servers.#", "1"),
-				resource.TestCheckResourceAttr("data.axm_device_management_services.all", "servers.0.id", id),
-				resource.TestCheckResourceAttr("data.axm_device_management_services.all", "servers.0.server_name", "fleet"),
+				resource.TestCheckResourceAttr("data.axm_mdm_servers.all", "servers.#", "1"),
+				resource.TestCheckResourceAttr("data.axm_mdm_servers.all", "servers.0.id", id),
+				resource.TestCheckResourceAttr("data.axm_mdm_servers.all", "servers.0.server_name", "fleet"),
 			),
 		}},
 	})
@@ -76,8 +76,8 @@ func TestOneTokenPerProviderRun(t *testing.T) {
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: factories,
 		Steps: []resource.TestStep{{
-			Config: `data "axm_device_management_services" "all" {}`,
-			Check:  resource.TestCheckResourceAttr("data.axm_device_management_services.all", "servers.#", "1"),
+			Config: `data "axm_mdm_servers" "all" {}`,
+			Check:  resource.TestCheckResourceAttr("data.axm_mdm_servers.all", "servers.#", "1"),
 		}},
 	})
 
