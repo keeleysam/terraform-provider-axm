@@ -132,62 +132,47 @@ type OrgDeviceAssignedServerLinkageResponse struct {
 	Links DocumentLinks `json:"links"`
 }
 
-// GetOrgDevices retrieves all organization devices from the API.
-func (c *Client) GetOrgDevices(ctx context.Context, queryParams url.Values) ([]OrgDevice, error) {
-	var allDevices []OrgDevice
-	nextCursor := ""
-	limit := 1000
+// DateTimeRange bounds a date-time filter with Apple's range operators: GT and LT are exclusive, GTE and LTE inclusive. Values are RFC 3339 timestamps and empty ones are left out of the query.
+type DateTimeRange struct {
+	GT, GTE, LT, LTE string
+}
 
-	for {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
+// OrgDeviceFilter holds the filters GET /v1/orgDevices accepts (Apple Business API 2.7). Empty fields are not sent. Each string field takes one value as the API documents it (the API also takes comma-separated lists, which this type passes through untouched).
+type OrgDeviceFilter struct {
+	SerialNumber       string
+	ProductFamily      string
+	PurchaseSourceType string
+	OrderNumber        string
+	Status             string
+	AddedToOrgDateTime DateTimeRange
+	OrderDateTime      DateTimeRange
+}
 
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-			fmt.Sprintf("%s/v1/orgDevices", c.baseURL), nil)
-		if err != nil {
-			return nil, err
-		}
-		params := make(url.Values)
-		maps.Copy(params, queryParams)
-		params.Set("limit", strconv.Itoa(limit))
-		if nextCursor != "" {
-			params.Set("cursor", nextCursor)
-		}
-		req.URL.RawQuery = params.Encode()
-
-		req.Header.Set("Accept", "application/json")
-
-		resp, err := c.doRequest(ctx, req)
-		if err != nil {
-			return nil, err
-		}
-
-		if err := func() error {
-			defer func() { _ = resp.Body.Close() }()
-
-			if resp.StatusCode != http.StatusOK {
-				return c.handleErrorResponse(resp)
-			}
-
-			var response OrgDevicesResponse
-			if err := json.UnmarshalRead(resp.Body, &response); err != nil {
-				return fmt.Errorf("failed to decode response JSON: %w", err)
-			}
-
-			allDevices = append(allDevices, response.Data...)
-			nextCursor = response.Meta.Paging.NextCursor
-			return nil
-		}(); err != nil {
-			return nil, err
-		}
-
-		if nextCursor == "" {
-			break
+// QueryParams renders the filter as the filter[...] query parameters Apple documents: filter[serialNumber], filter[productFamily], filter[purchaseSourceType], filter[orderNumber], filter[status], and filter[addedToOrgDateTime][GT|GTE|LT|LTE] and filter[orderDateTime][GT|GTE|LT|LTE].
+func (f OrgDeviceFilter) QueryParams() url.Values {
+	params := url.Values{}
+	set := func(key, value string) {
+		if value != "" {
+			params.Set(key, value)
 		}
 	}
+	set("filter[serialNumber]", f.SerialNumber)
+	set("filter[productFamily]", f.ProductFamily)
+	set("filter[purchaseSourceType]", f.PurchaseSourceType)
+	set("filter[orderNumber]", f.OrderNumber)
+	set("filter[status]", f.Status)
+	for field, r := range map[string]DateTimeRange{"addedToOrgDateTime": f.AddedToOrgDateTime, "orderDateTime": f.OrderDateTime} {
+		set("filter["+field+"][GT]", r.GT)
+		set("filter["+field+"][GTE]", r.GTE)
+		set("filter["+field+"][LT]", r.LT)
+		set("filter["+field+"][LTE]", r.LTE)
+	}
+	return params
+}
 
-	return allDevices, nil
+// GetOrgDevices retrieves all organization devices from the API, following pagination. queryParams carries filters such as those from OrgDeviceFilter.QueryParams.
+func (c *Client) GetOrgDevices(ctx context.Context, queryParams url.Values) ([]OrgDevice, error) {
+	return listAll[OrgDevice](ctx, c, "/v1/orgDevices", queryParams)
 }
 
 // GetOrgDevicesBySerialNumbers retrieves the organization devices matching any

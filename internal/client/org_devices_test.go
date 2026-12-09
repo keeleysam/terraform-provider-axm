@@ -564,3 +564,33 @@ func TestGetOrgDeviceActivationLockStatus_NotFound(t *testing.T) {
 		t.Fatalf("expected a 404 APIError, got %v", err)
 	}
 }
+
+func TestOrgDeviceFilterQueryParams(t *testing.T) {
+	f := OrgDeviceFilter{
+		SerialNumber:       "SN1",
+		ProductFamily:      "iPad",
+		PurchaseSourceType: "RESELLER",
+		OrderNumber:        "ORD1",
+		Status:             "UNASSIGNED",
+		AddedToOrgDateTime: DateTimeRange{GT: "2025-01-01T00:00:00Z", GTE: "2025-01-02T00:00:00Z", LT: "2025-01-03T00:00:00Z", LTE: "2025-01-04T00:00:00Z"},
+		OrderDateTime:      DateTimeRange{GTE: "2024-06-01T00:00:00Z"},
+	}
+	want := url.Values{
+		"filter[serialNumber]":            {"SN1"},
+		"filter[productFamily]":           {"iPad"},
+		"filter[purchaseSourceType]":      {"RESELLER"},
+		"filter[orderNumber]":             {"ORD1"},
+		"filter[status]":                  {"UNASSIGNED"},
+		"filter[addedToOrgDateTime][GT]":  {"2025-01-01T00:00:00Z"},
+		"filter[addedToOrgDateTime][GTE]": {"2025-01-02T00:00:00Z"},
+		"filter[addedToOrgDateTime][LT]":  {"2025-01-03T00:00:00Z"},
+		"filter[addedToOrgDateTime][LTE]": {"2025-01-04T00:00:00Z"},
+		"filter[orderDateTime][GTE]":      {"2024-06-01T00:00:00Z"},
+	}
+	if got := f.QueryParams(); got.Encode() != want.Encode() {
+		t.Errorf("QueryParams() = %v, want %v", got, want)
+	}
+	if got := (OrgDeviceFilter{}).QueryParams(); len(got) != 0 {
+		t.Errorf("empty filter produced params %v", got)
+	}
+}

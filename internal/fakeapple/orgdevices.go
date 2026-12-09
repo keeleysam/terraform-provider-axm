@@ -4,9 +4,11 @@
 package fakeapple
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 type orgDevice struct {
@@ -19,6 +21,14 @@ type orgDevice struct {
 	migrationSource string
 	locked          bool
 	lockType        string
+	order           OrgDeviceOrder
+}
+
+// OrgDeviceOrder is the purchase information of a device: orderNumber, orderDateTime (RFC 3339, "" to follow the added date) and purchaseSourceType (APPLE, RESELLER or MANUALLY_ADDED, "" for MANUALLY_ADDED).
+type OrgDeviceOrder struct {
+	OrderNumber        string
+	OrderDateTime      string
+	PurchaseSourceType string
 }
 
 // MdmMigration is a device's MDM migration state as the orgDevices attributes report it: isMdmMigrationCapable, mdmMigrationStatus (REQUESTED, STARTED, SUCCESS, FAILED or "" for none) and mdmMigrationDeadlineDateTime ("" for none).
@@ -116,6 +126,26 @@ func (s *Server) SetActivationLock(serial string, locked bool, lockType string) 
 	d.updated = now()
 }
 
+// SetOrgDeviceOrder sets a device's order number, order date and purchase source type, which the orderNumber, orderDateTime and purchaseSourceType filters match on.
+func (s *Server) SetOrgDeviceOrder(serial string, order OrgDeviceOrder) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.mustOrgDevice(serial)
+	d.order = order
+	d.updated = now()
+}
+
+// SetOrgDeviceAddedToOrg sets a device's addedToOrgDateTime (RFC 3339), which the addedToOrgDateTime filter matches on.
+func (s *Server) SetOrgDeviceAddedToOrg(serial, added string) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.mustOrgDevice(serial)
+	d.added = appleDateTime(added)
+	d.updated = now()
+}
+
 func (s *Server) mustOrgDevice(serial string) *orgDevice {
 	s.t.Helper()
 	d, ok := s.orgDevices[serial]
@@ -127,10 +157,6 @@ func (s *Server) mustOrgDevice(serial string) *orgDevice {
 
 func (s *Server) orgDeviceResource(d *orgDevice) map[string]any {
 	self := s.URL + "/v1/orgDevices/" + d.serial
-	status := "UNASSIGNED"
-	if d.assignedServer != "" {
-		status = "ASSIGNED"
-	}
 	return map[string]any{
 		"type": "orgDevices",
 		"id":   d.serial,
@@ -144,15 +170,15 @@ func (s *Server) orgDeviceResource(d *orgDevice) map[string]any {
 			"productType":                  "",
 			"deviceCapacity":               "",
 			"partNumber":                   "",
-			"orderNumber":                  "",
-			"orderDateTime":                d.added,
+			"orderNumber":                  d.order.OrderNumber,
+			"orderDateTime":                appleDateTime(d.orderDateTime()),
 			"color":                        "",
-			"status":                       status,
+			"status":                       d.status(),
 			"imei":                         []string{},
 			"meid":                         []string{},
 			"eid":                          "",
 			"purchaseSourceId":             "",
-			"purchaseSourceType":           "MANUALLY_ADDED",
+			"purchaseSourceType":           d.purchaseSourceType(),
 			"wifiMacAddress":               "",
 			"bluetoothMacAddress":          "",
 			"ethernetMacAddress":           []string{},
@@ -172,18 +198,95 @@ func (s *Server) orgDeviceResource(d *orgDevice) map[string]any {
 	}
 }
 
-func (s *Server) listOrgDevices(w http.ResponseWriter, r *http.Request) {
-	if s.unknownFilter(w, r, "filter[serialNumber]") {
-		return
+// purchaseSourceType is the device's purchase source type, MANUALLY_ADDED unless an order says otherwise.
+func (d *orgDevice) purchaseSourceType() string {
+	if d.order.PurchaseSourceType == "" {
+		return "MANUALLY_ADDED"
 	}
-	var wanted []string
-	if v := r.URL.Query().Get("filter[serialNumber]"); v != "" {
-		wanted = strings.Split(v, ",")
+	return d.order.PurchaseSourceType
+}
+
+// orderDateTime is the device's order date, which follows the added date unless an order sets one.
+func (d *orgDevice) orderDateTime() string {
+	if d.order.OrderDateTime == "" {
+		return d.added
+	}
+	return d.order.OrderDateTime
+}
+
+// orgDeviceValueFilters are the value filters listOrgDevices implements, each with the device value it matches. A value list is comma-separated, as Apple documents.
+var orgDeviceValueFilters = map[string]func(d *orgDevice) string{
+	"filter[serialNumber]":       func(d *orgDevice) string { return d.serial },
+	"filter[productFamily]":      func(d *orgDevice) string { return d.productFamily },
+	"filter[purchaseSourceType]": func(d *orgDevice) string { return d.purchaseSourceType() },
+	"filter[orderNumber]":        func(d *orgDevice) string { return d.order.OrderNumber },
+	"filter[status]":             func(d *orgDevice) string { return d.status() },
+}
+
+// orgDeviceDateFilters are the date fields with range operators, each with the device value it matches.
+var orgDeviceDateFilters = map[string]func(d *orgDevice) string{
+	"addedToOrgDateTime": func(d *orgDevice) string { return d.added },
+	"orderDateTime":      func(d *orgDevice) string { return d.orderDateTime() },
+}
+
+// orgDeviceRangeOperators are Apple's range operators, with the comparison each applies to the device value against the filter bound.
+var orgDeviceRangeOperators = map[string]func(device, bound time.Time) bool{
+	"GT":  func(device, bound time.Time) bool { return device.After(bound) },
+	"GTE": func(device, bound time.Time) bool { return !device.Before(bound) },
+	"LT":  func(device, bound time.Time) bool { return device.Before(bound) },
+	"LTE": func(device, bound time.Time) bool { return !device.After(bound) },
+}
+
+func (d *orgDevice) status() string {
+	if d.assignedServer != "" {
+		return "ASSIGNED"
+	}
+	return "UNASSIGNED"
+}
+
+// orgDeviceMatcher builds the predicate for the request's filters. It writes a 400 and returns ok=false for a filter the fake does not implement or a date it cannot parse.
+func (s *Server) orgDeviceMatcher(w http.ResponseWriter, r *http.Request) (match func(d *orgDevice) bool, ok bool) {
+	var preds []func(d *orgDevice) bool
+	for key, values := range r.URL.Query() {
+		if !strings.HasPrefix(key, "filter[") {
+			continue
+		}
+		if get, known := orgDeviceValueFilters[key]; known {
+			wanted := strings.Split(values[0], ",")
+			preds = append(preds, func(d *orgDevice) bool { return slices.Contains(wanted, get(d)) })
+			continue
+		}
+		field, op, found := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(key, "filter["), "]"), "][")
+		get, knownField := orgDeviceDateFilters[field]
+		compare, knownOp := orgDeviceRangeOperators[op]
+		if !found || !knownField || !knownOp {
+			s.parameterError(w, fmt.Sprintf("'%s' is not a filter fakeapple implements", key))
+			return nil, false
+		}
+		bound, err := time.Parse(time.RFC3339, values[0])
+		if err != nil {
+			s.parameterError(w, fmt.Sprintf("'%s' is not a valid date-time for '%s'", values[0], key))
+			return nil, false
+		}
+		preds = append(preds, func(d *orgDevice) bool {
+			t, err := time.Parse(time.RFC3339, get(d))
+			return err == nil && compare(t, bound)
+		})
+	}
+	return func(d *orgDevice) bool {
+		return !slices.ContainsFunc(preds, func(p func(d *orgDevice) bool) bool { return !p(d) })
+	}, true
+}
+
+func (s *Server) listOrgDevices(w http.ResponseWriter, r *http.Request) {
+	match, ok := s.orgDeviceMatcher(w, r)
+	if !ok {
+		return
 	}
 	var devices []*orgDevice
 	for _, serial := range s.orgDeviceOrder {
-		if wanted == nil || slices.Contains(wanted, serial) {
-			devices = append(devices, s.orgDevices[serial])
+		if d := s.orgDevices[serial]; match(d) {
+			devices = append(devices, d)
 		}
 	}
 	start, end, meta, links, ok := s.paginate(w, r, len(devices))

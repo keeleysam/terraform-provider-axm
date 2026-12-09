@@ -5,11 +5,12 @@ package org_devices
 
 import (
 	"context"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/datasource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
@@ -31,9 +32,16 @@ type OrgDevicesDataSource struct {
 
 // OrgDevicesDataSourceModel describes the data source data model.
 type OrgDevicesDataSourceModel struct {
-	ID       types.String     `tfsdk:"id"`
-	Timeouts timeouts.Value   `tfsdk:"timeouts"`
-	Devices  []OrgDeviceModel `tfsdk:"devices"`
+	ID                 types.String     `tfsdk:"id"`
+	Timeouts           timeouts.Value   `tfsdk:"timeouts"`
+	SerialNumber       types.String     `tfsdk:"serial_number"`
+	ProductFamily      types.String     `tfsdk:"product_family"`
+	PurchaseSourceType types.String     `tfsdk:"purchase_source_type"`
+	OrderNumber        types.String     `tfsdk:"order_number"`
+	Status             types.String     `tfsdk:"status"`
+	AddedToOrgDateTime types.Object     `tfsdk:"added_to_org_date_time"`
+	OrderDateTime      types.Object     `tfsdk:"order_date_time"`
+	Devices            []OrgDeviceModel `tfsdk:"devices"`
 }
 
 // OrgDeviceModel describes an org device.
@@ -72,13 +80,38 @@ func (d *OrgDevicesDataSource) Metadata(ctx context.Context, req datasource.Meta
 
 func (d *OrgDevicesDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Fetches the list of devices from Apple Business or School Manager.",
+		Description: "Fetches the list of devices from Apple Business or School Manager, optionally narrowed with filters. Filters combine with AND.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Identifier of the data source.",
+				Description: "Identifier of the data source: a hash of the filter values, so it is the same for the same filters.",
 				Computed:    true,
 			},
 			"timeouts": timeouts.Attributes(ctx),
+			"serial_number": schema.StringAttribute{
+				Optional:    true,
+				Description: "Only return the device with this serial number.",
+			},
+			"product_family": schema.StringAttribute{
+				Optional:    true,
+				Description: "Only return devices of this product family: Mac, iPhone, iPad, iPod, AppleTV, Watch or Vision.",
+				Validators:  []validator.String{enumValidator(productFamilies)},
+			},
+			"purchase_source_type": schema.StringAttribute{
+				Optional:    true,
+				Description: "Only return devices bought from this kind of purchase source: APPLE, RESELLER or MANUALLY_ADDED.",
+				Validators:  []validator.String{enumValidator(purchaseSourceTypes)},
+			},
+			"order_number": schema.StringAttribute{
+				Optional:    true,
+				Description: "Only return devices from this order number.",
+			},
+			"status": schema.StringAttribute{
+				Optional:    true,
+				Description: "Only return devices with this assignment status: ASSIGNED or UNASSIGNED.",
+				Validators:  []validator.String{enumValidator(deviceStatuses)},
+			},
+			"added_to_org_date_time": dateRangeAttribute("Only return devices added to the organization within this range."),
+			"order_date_time":        dateRangeAttribute("Only return devices ordered within this range."),
 			"devices": schema.ListNestedAttribute{
 				Description: "List of org devices.",
 				Computed:    true,
@@ -223,7 +256,23 @@ func (d *OrgDevicesDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	}
 	defer cancel()
 
-	devices, err := d.client.GetOrgDevices(readCtx, nil)
+	filter := client.OrgDeviceFilter{
+		SerialNumber:       data.SerialNumber.ValueString(),
+		ProductFamily:      data.ProductFamily.ValueString(),
+		PurchaseSourceType: data.PurchaseSourceType.ValueString(),
+		OrderNumber:        data.OrderNumber.ValueString(),
+		Status:             data.Status.ValueString(),
+	}
+	var rangeDiags diag.Diagnostics
+	filter.AddedToOrgDateTime, rangeDiags = toDateTimeRange(ctx, data.AddedToOrgDateTime)
+	resp.Diagnostics.Append(rangeDiags...)
+	filter.OrderDateTime, rangeDiags = toDateTimeRange(ctx, data.OrderDateTime)
+	resp.Diagnostics.Append(rangeDiags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	devices, err := d.client.GetOrgDevices(readCtx, filter.QueryParams())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to Read Org Devices",
@@ -266,7 +315,7 @@ func (d *OrgDevicesDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		data.Devices = append(data.Devices, deviceModel)
 	}
 
-	data.ID = types.StringValue(time.Now().UTC().String())
+	data.ID = types.StringValue(filterID(filter))
 
 	tflog.Debug(ctx, "Read org devices", map[string]any{
 		"device_count": len(data.Devices),

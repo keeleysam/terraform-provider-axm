@@ -3,20 +3,41 @@
 page_title: "axm_org_devices Data Source - terraform-provider-axm"
 subcategory: ""
 description: |-
-  Fetches the list of devices from Apple Business or School Manager.
+  Fetches the list of devices from Apple Business or School Manager, optionally narrowed with filters. Filters combine with AND.
 ---
 
 # axm_org_devices (Data Source)
 
-Fetches the list of devices from Apple Business or School Manager.
+Fetches the list of devices from Apple Business or School Manager, optionally narrowed with filters. Filters combine with AND.
 
 ## Example Usage
 
 ```terraform
+# Every device in the organization.
 data "axm_org_devices" "all" {}
 
 output "all" {
   value = data.axm_org_devices.all
+}
+
+# Filters combine with AND. This returns the unassigned iPads added since the start of 2025.
+data "axm_org_devices" "new_unassigned_ipads" {
+  product_family = "iPad"
+  status         = "UNASSIGNED"
+
+  added_to_org_date_time = {
+    gte = "2025-01-01T00:00:00Z"
+  }
+}
+
+# Devices from reseller orders placed in a window.
+data "axm_org_devices" "reseller_q1" {
+  purchase_source_type = "RESELLER"
+
+  order_date_time = {
+    gte = "2025-01-01T00:00:00Z"
+    lt  = "2025-04-01T00:00:00Z"
+  }
 }
 ```
 
@@ -25,12 +46,41 @@ output "all" {
 
 ### Optional
 
+- `added_to_org_date_time` (Attributes) Only return devices added to the organization within this range. At least one bound is required. Bounds are RFC 3339 timestamps such as 2025-01-01T00:00:00Z. (see [below for nested schema](#nestedatt--added_to_org_date_time))
+- `order_date_time` (Attributes) Only return devices ordered within this range. At least one bound is required. Bounds are RFC 3339 timestamps such as 2025-01-01T00:00:00Z. (see [below for nested schema](#nestedatt--order_date_time))
+- `order_number` (String) Only return devices from this order number.
+- `product_family` (String) Only return devices of this product family: Mac, iPhone, iPad, iPod, AppleTV, Watch or Vision.
+- `purchase_source_type` (String) Only return devices bought from this kind of purchase source: APPLE, RESELLER or MANUALLY_ADDED.
+- `serial_number` (String) Only return the device with this serial number.
+- `status` (String) Only return devices with this assignment status: ASSIGNED or UNASSIGNED.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
 - `devices` (Attributes List) List of org devices. (see [below for nested schema](#nestedatt--devices))
-- `id` (String) Identifier of the data source.
+- `id` (String) Identifier of the data source: a hash of the filter values, so it is the same for the same filters.
+
+<a id="nestedatt--added_to_org_date_time"></a>
+### Nested Schema for `added_to_org_date_time`
+
+Optional:
+
+- `gt` (String) Match devices after this date and time (exclusive).
+- `gte` (String) Match devices at or after this date and time (inclusive).
+- `lt` (String) Match devices before this date and time (exclusive).
+- `lte` (String) Match devices at or before this date and time (inclusive).
+
+
+<a id="nestedatt--order_date_time"></a>
+### Nested Schema for `order_date_time`
+
+Optional:
+
+- `gt` (String) Match devices after this date and time (exclusive).
+- `gte` (String) Match devices at or after this date and time (inclusive).
+- `lt` (String) Match devices before this date and time (exclusive).
+- `lte` (String) Match devices at or before this date and time (inclusive).
+
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
