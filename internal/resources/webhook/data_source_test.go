@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 
+	"github.com/neilmartin83/terraform-provider-axm/internal/acctest"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/webhook"
 )
 
@@ -25,7 +26,7 @@ func TestWebhookDataSourceMetadata(t *testing.T) {
 }
 
 func TestAccWebhookDataSource(t *testing.T) {
-	testAccPreCheck(t)
+	acctest.PreCheckBusiness(t)
 	if os.Getenv("AXM_SCOPE") != "business.api" {
 		t.Skip("webhooks require the business.api scope")
 	}
@@ -35,8 +36,8 @@ func TestAccWebhookDataSource(t *testing.T) {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		PreCheck:                 func() { acctest.PreCheckBusiness(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{{
 			Config: fmt.Sprintf(`data "axm_webhook" "test" { id = %q }`, webhookID),
 			Check: resource.ComposeAggregateTestCheckFunc(

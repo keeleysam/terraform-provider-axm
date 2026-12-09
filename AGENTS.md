@@ -49,6 +49,7 @@ For tests only (not user-facing): `AXM_API_BASE_URL` overrides the scope's API b
 - Acceptance tests require live API credentials (`AXM_*` env vars) and are **manual only** (`workflow_dispatch`). Never run `make testacc` without credentials.
 - Acceptance runs on Terraform `1.14.*` with `-count=1 -p=1` (no cache, serial).
 - Test fixtures and manual config live in `testing/` (gitignored).
+- Provider tests use `acctest.ProviderFactories`. Fake-backed tests start `fakeapple.New(t)`, call `acctest.UseFake(t, s)` and run with `resource.UnitTest`; live acceptance tests call `acctest.PreCheck(t)`. `internal/fakeapple` is an in-memory fake of the Apple API that reproduces live-verified behaviors; extend it in the same commit as each new endpoint.
 
 ## Conventional commits & release
 

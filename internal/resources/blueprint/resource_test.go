@@ -9,15 +9,13 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	resourceschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 
-	"github.com/neilmartin83/terraform-provider-axm/internal/provider"
+	"github.com/neilmartin83/terraform-provider-axm/internal/acctest"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/blueprint"
 )
 
@@ -125,26 +123,8 @@ func TestBlueprintResourceIdentitySchema(t *testing.T) {
 	}
 }
 
-func testAccProtoV6ProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return map[string]func() (tfprotov6.ProviderServer, error){
-		"axm": providerserver.NewProtocol6WithError(provider.New("test")()),
-	}
-}
-
-func testAccPreCheck(t *testing.T) {
-	t.Helper()
-	if os.Getenv("TF_ACC") == "" {
-		t.Skip("TF_ACC not set; skipping acceptance test")
-	}
-	for _, envVar := range []string{"AXM_CLIENT_ID", "AXM_KEY_ID", "AXM_PRIVATE_KEY", "AXM_SCOPE"} {
-		if os.Getenv(envVar) == "" {
-			t.Skipf("%s must be set for acceptance tests", envVar)
-		}
-	}
-}
-
 func TestAccBlueprintResource_basic(t *testing.T) {
-	testAccPreCheck(t)
+	acctest.PreCheck(t)
 	name := "tf-acc-test-blueprint-basic"
 	appID := os.Getenv("AXM_TEST_APP_ID")
 	if appID == "" {
@@ -156,8 +136,8 @@ func TestAccBlueprintResource_basic(t *testing.T) {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -200,7 +180,7 @@ func TestAccBlueprintResource_basic(t *testing.T) {
 }
 
 func TestAccBlueprintResource_import(t *testing.T) {
-	testAccPreCheck(t)
+	acctest.PreCheck(t)
 	name := "tf-acc-test-blueprint-import"
 	appID := os.Getenv("AXM_TEST_APP_ID")
 	if appID == "" {
@@ -212,8 +192,8 @@ func TestAccBlueprintResource_import(t *testing.T) {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

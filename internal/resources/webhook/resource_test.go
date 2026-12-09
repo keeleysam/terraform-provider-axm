@@ -12,14 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 
+	"github.com/neilmartin83/terraform-provider-axm/internal/acctest"
 	"github.com/neilmartin83/terraform-provider-axm/internal/client"
-	"github.com/neilmartin83/terraform-provider-axm/internal/provider"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/webhook"
 )
 
@@ -57,29 +55,8 @@ func TestWebhookResourceSchema(t *testing.T) {
 	}
 }
 
-func testAccProtoV6ProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return map[string]func() (tfprotov6.ProviderServer, error){
-		"axm": providerserver.NewProtocol6WithError(provider.New("test")()),
-	}
-}
-
-func testAccPreCheck(t *testing.T) {
-	t.Helper()
-	if os.Getenv("TF_ACC") == "" {
-		t.Skip("TF_ACC not set; skipping acceptance test")
-	}
-	for _, envVar := range []string{"AXM_CLIENT_ID", "AXM_KEY_ID", "AXM_PRIVATE_KEY", "AXM_SCOPE"} {
-		if os.Getenv(envVar) == "" {
-			t.Skipf("%s must be set for acceptance tests", envVar)
-		}
-	}
-	if os.Getenv("AXM_SCOPE") != "business.api" {
-		t.Skip("webhooks require the business.api scope")
-	}
-}
-
 func TestAccWebhookResource_basic(t *testing.T) {
-	testAccPreCheck(t)
+	acctest.PreCheckBusiness(t)
 	webhookURL := os.Getenv("AXM_TEST_WEBHOOK_URL")
 	secret := os.Getenv("AXM_TEST_WEBHOOK_SECRET")
 	if webhookURL == "" || secret == "" {
@@ -87,8 +64,8 @@ func TestAccWebhookResource_basic(t *testing.T) {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		PreCheck:                 func() { acctest.PreCheckBusiness(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -134,7 +111,7 @@ func TestAccWebhookResource_basic(t *testing.T) {
 }
 
 func TestAccWebhookResource_liveCRUD(t *testing.T) {
-	testAccPreCheck(t)
+	acctest.PreCheckBusiness(t)
 
 	teamID := os.Getenv("AXM_TEAM_ID")
 	if teamID == "" {
@@ -164,8 +141,8 @@ func TestAccWebhookResource_liveCRUD(t *testing.T) {
 	name := fmt.Sprintf("tf-acc-webhook-%d", time.Now().UnixNano())
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		PreCheck:                 func() { acctest.PreCheckBusiness(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

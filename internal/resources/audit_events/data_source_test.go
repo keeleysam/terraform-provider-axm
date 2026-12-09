@@ -6,18 +6,15 @@ package audit_events_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 
-	"github.com/neilmartin83/terraform-provider-axm/internal/provider"
+	"github.com/neilmartin83/terraform-provider-axm/internal/acctest"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/audit_events"
 )
 
@@ -91,31 +88,13 @@ func TestAuditEventsDataSourceSchema(t *testing.T) {
 	}
 }
 
-func testAccProtoV6ProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return map[string]func() (tfprotov6.ProviderServer, error){
-		"axm": providerserver.NewProtocol6WithError(provider.New("test")()),
-	}
-}
-
-func testAccPreCheck(t *testing.T) {
-	t.Helper()
-	if os.Getenv("TF_ACC") == "" {
-		t.Skip("TF_ACC not set; skipping acceptance test")
-	}
-	for _, envVar := range []string{"AXM_CLIENT_ID", "AXM_KEY_ID", "AXM_PRIVATE_KEY", "AXM_SCOPE"} {
-		if os.Getenv(envVar) == "" {
-			t.Skipf("%s must be set for acceptance tests", envVar)
-		}
-	}
-}
-
 func TestAccAuditEventsDataSource(t *testing.T) {
 	end := time.Now().UTC().Truncate(24 * time.Hour)
 	start := end.Add(-7 * 24 * time.Hour)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

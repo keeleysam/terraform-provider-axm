@@ -13,41 +13,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	resourceschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
+	"github.com/neilmartin83/terraform-provider-axm/internal/acctest"
 	"github.com/neilmartin83/terraform-provider-axm/internal/client"
-	"github.com/neilmartin83/terraform-provider-axm/internal/provider"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/device_management_service"
 )
 
-func testAccProtoV6ProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return map[string]func() (tfprotov6.ProviderServer, error){
-		"axm": providerserver.NewProtocol6WithError(provider.New("test")()),
-	}
-}
-
-func testAccPreCheck(t *testing.T) {
-	t.Helper()
-	if os.Getenv("TF_ACC") == "" {
-		t.Skip("TF_ACC not set; skipping acceptance test")
-	}
-	for _, envVar := range []string{"AXM_CLIENT_ID", "AXM_KEY_ID", "AXM_PRIVATE_KEY", "AXM_SCOPE"} {
-		if os.Getenv(envVar) == "" {
-			t.Skipf("%s must be set for acceptance tests", envVar)
-		}
-	}
-}
-
 func testAccResourcePreCheck(t *testing.T) {
 	t.Helper()
-	testAccPreCheck(t)
+	acctest.PreCheck(t)
 	for _, envVar := range []string{"AXM_TEST_SERVER_ID", "AXM_TEST_DEVICE_SERIAL_1", "AXM_TEST_DEVICE_SERIAL_2", "AXM_TEST_DEVICE_SERIAL_3"} {
 		if os.Getenv(envVar) == "" {
 			t.Skipf("%s must be set for resource acceptance tests", envVar)
@@ -60,7 +40,7 @@ func testAccResourcePreCheck(t *testing.T) {
 // a fresh server, so AXM_TEST_SERVER_ID is not required.
 func testAccMigrationSerialPreCheck(t *testing.T) {
 	t.Helper()
-	testAccPreCheck(t)
+	acctest.PreCheck(t)
 	if os.Getenv("AXM_TEST_DEVICE_SERIAL_1") == "" {
 		t.Skip("AXM_TEST_DEVICE_SERIAL_1 must be set for migration acceptance tests")
 	}
@@ -281,7 +261,7 @@ func TestAccDeviceManagementServiceResource_basic(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccResourcePreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				PreConfig: func() {},
@@ -352,7 +332,7 @@ func TestAccDeviceManagementServiceResource_import(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccResourcePreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: func() string {
@@ -385,7 +365,7 @@ func TestAccDeviceManagementServiceResource_import(t *testing.T) {
 // it, and deletes it. It needs only AXM_TEST_SERVER_PUBLIC_KEY; no
 // AXM_TEST_SERVER_ID or device serial numbers are required.
 func TestAccDeviceManagementServiceResource_crud(t *testing.T) {
-	testAccPreCheck(t)
+	acctest.PreCheck(t)
 	if os.Getenv("AXM_SCOPE") != "business.api" {
 		t.Skip("creating and deleting device management services requires the business.api scope")
 	}
@@ -414,8 +394,8 @@ func TestAccDeviceManagementServiceResource_crud(t *testing.T) {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		CheckDestroy:             testAccCheckDeviceManagementServiceDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -510,7 +490,7 @@ func TestAccDeviceManagementServiceResource_migration(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccMigrationSerialPreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -565,7 +545,7 @@ func TestAccDeviceManagementServiceResource_migrationNotCapable(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccMigrationSerialPreCheck(t) },
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(),
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
