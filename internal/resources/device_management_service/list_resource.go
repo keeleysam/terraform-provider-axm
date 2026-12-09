@@ -89,7 +89,7 @@ func (r *DeviceManagementServiceListResource) List(ctx context.Context, req list
 		return
 	}
 
-	servers, err := r.client.GetDeviceManagementServices(ctx, nil)
+	servers, err := r.client.GetMdmServers(ctx, nil)
 	if err != nil {
 		stream.Results = list.ListResultsStreamDiagnostics(diag.Diagnostics{
 			diag.NewErrorDiagnostic(
@@ -124,7 +124,7 @@ func (r *DeviceManagementServiceListResource) List(ctx context.Context, req list
 		result.Diagnostics.Append(result.Identity.Set(ctx, identity)...)
 
 		if req.IncludeResource {
-			serials, err := r.client.GetDeviceManagementServiceSerialNumbers(ctx, server.ID)
+			serials, err := r.client.GetMdmServerDeviceIDs(ctx, server.ID)
 			if err != nil {
 				stream.Results = list.ListResultsStreamDiagnostics(diag.Diagnostics{
 					diag.NewErrorDiagnostic(

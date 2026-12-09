@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-func TestGetDeviceManagementServices_SinglePage(t *testing.T) {
+func TestGetMdmServers_SinglePage(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			t.Errorf("expected GET, got %s", r.Method)
@@ -35,7 +35,7 @@ func TestGetDeviceManagementServices_SinglePage(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	servers, err := c.GetDeviceManagementServices(context.Background(), nil)
+	servers, err := c.GetMdmServers(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestGetDeviceManagementServices_SinglePage(t *testing.T) {
 	}
 }
 
-func TestGetDeviceManagementServices_MultiPage(t *testing.T) {
+func TestGetMdmServers_MultiPage(t *testing.T) {
 	var requestCount atomic.Int32
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +90,7 @@ func TestGetDeviceManagementServices_MultiPage(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	servers, err := c.GetDeviceManagementServices(context.Background(), nil)
+	servers, err := c.GetMdmServers(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestGetDeviceManagementServices_MultiPage(t *testing.T) {
 	}
 }
 
-func TestGetDeviceManagementServices_Empty(t *testing.T) {
+func TestGetMdmServers_Empty(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		resp := MdmServersResponse{
@@ -114,7 +114,7 @@ func TestGetDeviceManagementServices_Empty(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	servers, err := c.GetDeviceManagementServices(context.Background(), nil)
+	servers, err := c.GetMdmServers(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestGetDeviceManagementServices_Empty(t *testing.T) {
 	}
 }
 
-func TestGetDeviceManagementServices_Error(t *testing.T) {
+func TestGetMdmServers_Error(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
@@ -132,7 +132,7 @@ func TestGetDeviceManagementServices_Error(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	_, err := c.GetDeviceManagementServices(context.Background(), nil)
+	_, err := c.GetMdmServers(context.Background(), nil)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -141,7 +141,7 @@ func TestGetDeviceManagementServices_Error(t *testing.T) {
 	}
 }
 
-func TestGetDeviceManagementServiceSerialNumbers_SinglePage(t *testing.T) {
+func TestGetMdmServerDeviceIDs_SinglePage(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Path, "/v1/mdmServers/srv-1/relationships/devices") {
 			t.Errorf("expected path /v1/mdmServers/srv-1/relationships/devices, got %s", r.URL.Path)
@@ -160,7 +160,7 @@ func TestGetDeviceManagementServiceSerialNumbers_SinglePage(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	serials, err := c.GetDeviceManagementServiceSerialNumbers(context.Background(), "srv-1")
+	serials, err := c.GetMdmServerDeviceIDs(context.Background(), "srv-1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -175,7 +175,7 @@ func TestGetDeviceManagementServiceSerialNumbers_SinglePage(t *testing.T) {
 	}
 }
 
-func TestGetDeviceManagementServiceSerialNumbers_MultiPage(t *testing.T) {
+func TestGetMdmServerDeviceIDs_MultiPage(t *testing.T) {
 	var requestCount atomic.Int32
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -204,7 +204,7 @@ func TestGetDeviceManagementServiceSerialNumbers_MultiPage(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	serials, err := c.GetDeviceManagementServiceSerialNumbers(context.Background(), "srv-1")
+	serials, err := c.GetMdmServerDeviceIDs(context.Background(), "srv-1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -213,7 +213,7 @@ func TestGetDeviceManagementServiceSerialNumbers_MultiPage(t *testing.T) {
 	}
 }
 
-func TestGetDeviceManagementServiceSerialNumbers_FiltersNonOrgDevices(t *testing.T) {
+func TestGetMdmServerDeviceIDs_FiltersNonOrgDevices(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		resp := MdmServerDevicesLinkagesResponse{
@@ -230,7 +230,7 @@ func TestGetDeviceManagementServiceSerialNumbers_FiltersNonOrgDevices(t *testing
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	serials, err := c.GetDeviceManagementServiceSerialNumbers(context.Background(), "srv-1")
+	serials, err := c.GetMdmServerDeviceIDs(context.Background(), "srv-1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -242,7 +242,7 @@ func TestGetDeviceManagementServiceSerialNumbers_FiltersNonOrgDevices(t *testing
 	}
 }
 
-func TestGetDeviceManagementServiceSerialNumbers_Empty(t *testing.T) {
+func TestGetMdmServerDeviceIDs_Empty(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		resp := MdmServerDevicesLinkagesResponse{
@@ -254,7 +254,7 @@ func TestGetDeviceManagementServiceSerialNumbers_Empty(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	serials, err := c.GetDeviceManagementServiceSerialNumbers(context.Background(), "srv-1")
+	serials, err := c.GetMdmServerDeviceIDs(context.Background(), "srv-1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -263,7 +263,7 @@ func TestGetDeviceManagementServiceSerialNumbers_Empty(t *testing.T) {
 	}
 }
 
-func TestGetDeviceManagementService_Success(t *testing.T) {
+func TestGetMdmServer_Success(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			t.Errorf("expected GET, got %s", r.Method)
@@ -297,7 +297,7 @@ func TestGetDeviceManagementService_Success(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	srv, err := c.GetDeviceManagementService(context.Background(), "srv-1", nil)
+	srv, err := c.GetMdmServer(context.Background(), "srv-1", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -321,7 +321,7 @@ func TestGetDeviceManagementService_Success(t *testing.T) {
 	}
 }
 
-func TestGetDeviceManagementService_NotFound(t *testing.T) {
+func TestGetMdmServer_NotFound(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
@@ -330,7 +330,7 @@ func TestGetDeviceManagementService_NotFound(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	_, err := c.GetDeviceManagementService(context.Background(), "missing", nil)
+	_, err := c.GetMdmServer(context.Background(), "missing", nil)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -339,7 +339,7 @@ func TestGetDeviceManagementService_NotFound(t *testing.T) {
 	}
 }
 
-func TestCreateDeviceManagementService_Success(t *testing.T) {
+func TestCreateMdmServer_Success(t *testing.T) {
 	disown := true
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -372,7 +372,7 @@ func TestCreateDeviceManagementService_Success(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	srv, err := c.CreateDeviceManagementService(context.Background(), MdmServerCreateRequest{
+	srv, err := c.CreateMdmServer(context.Background(), MdmServerCreateRequest{
 		Data: MdmServerCreateRequestData{
 			Type: "mdmServers",
 			Attributes: MdmServerCreateAttributes{
@@ -399,7 +399,7 @@ func TestCreateDeviceManagementService_Success(t *testing.T) {
 	}
 }
 
-func TestCreateDeviceManagementService_Error(t *testing.T) {
+func TestCreateMdmServer_Error(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
@@ -408,7 +408,7 @@ func TestCreateDeviceManagementService_Error(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	_, err := c.CreateDeviceManagementService(context.Background(), MdmServerCreateRequest{
+	_, err := c.CreateMdmServer(context.Background(), MdmServerCreateRequest{
 		Data: MdmServerCreateRequestData{
 			Type: "mdmServers",
 			Attributes: MdmServerCreateAttributes{
@@ -425,7 +425,7 @@ func TestCreateDeviceManagementService_Error(t *testing.T) {
 	}
 }
 
-func TestUpdateDeviceManagementService_Success(t *testing.T) {
+func TestUpdateMdmServer_Success(t *testing.T) {
 	newName := "Renamed MDM"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPatch {
@@ -453,13 +453,13 @@ func TestUpdateDeviceManagementService_Success(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	srv, err := c.UpdateDeviceManagementService(context.Background(), MdmServerUpdateRequest{
+	srv, err := c.UpdateMdmServer(context.Background(), MdmServerUpdateRequest{
 		Data: MdmServerUpdateRequestData{
 			Type: "mdmServers",
 			ID:   "srv-1",
 			Attributes: MdmServerUpdateAttributes{
 				ServerName:             &newName,
-				DefaultProductFamilies: []MdmServerProductFamily{"IPHONE", "MAC"},
+				DefaultProductFamilies: &[]MdmServerProductFamily{"IPHONE", "MAC"},
 			},
 		},
 	})
@@ -474,7 +474,7 @@ func TestUpdateDeviceManagementService_Success(t *testing.T) {
 	}
 }
 
-func TestDeviceManagementService_DefaultFamiliesRequest(t *testing.T) {
+func TestMdmServer_DefaultFamiliesRequest(t *testing.T) {
 	tests := []struct {
 		name       string
 		clear      bool
@@ -488,7 +488,7 @@ func TestDeviceManagementService_DefaultFamiliesRequest(t *testing.T) {
 		},
 		{
 			name:       "empty_update_sends_empty_array",
-			attributes: MdmServerUpdateAttributes{DefaultProductFamilies: []MdmServerProductFamily{}},
+			attributes: MdmServerUpdateAttributes{DefaultProductFamilies: &[]MdmServerProductFamily{}},
 			want:       `{"defaultProductFamilies":[]}`,
 		},
 		{
@@ -498,7 +498,7 @@ func TestDeviceManagementService_DefaultFamiliesRequest(t *testing.T) {
 		},
 		{
 			name:       "nonempty_update_preserves_families",
-			attributes: MdmServerUpdateAttributes{DefaultProductFamilies: []MdmServerProductFamily{MdmServerProductFamilyIPhone, MdmServerProductFamilyMac}},
+			attributes: MdmServerUpdateAttributes{DefaultProductFamilies: &[]MdmServerProductFamily{MdmServerProductFamilyIPhone, MdmServerProductFamilyMac}},
 			want:       `{"defaultProductFamilies":["IPHONE","MAC"]}`,
 		},
 	}
@@ -542,9 +542,9 @@ func TestDeviceManagementService_DefaultFamiliesRequest(t *testing.T) {
 			var srv *MdmServer
 			var err error
 			if tt.clear {
-				srv, err = c.ClearDeviceManagementServiceDefaultFamilies(context.Background(), "srv-1")
+				srv, err = c.ClearMdmServerDefaultFamilies(context.Background(), "srv-1")
 			} else {
-				srv, err = c.UpdateDeviceManagementService(context.Background(), MdmServerUpdateRequest{
+				srv, err = c.UpdateMdmServer(context.Background(), MdmServerUpdateRequest{
 					Data: MdmServerUpdateRequestData{Type: "mdmServers", ID: "srv-1", Attributes: tt.attributes},
 				})
 			}
@@ -561,7 +561,7 @@ func TestDeviceManagementService_DefaultFamiliesRequest(t *testing.T) {
 	}
 }
 
-func TestUpdateDeviceManagementService_NotFound(t *testing.T) {
+func TestUpdateMdmServer_NotFound(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
@@ -571,7 +571,7 @@ func TestUpdateDeviceManagementService_NotFound(t *testing.T) {
 
 	c := newTestClient(t, server)
 	name := "whatever"
-	_, err := c.UpdateDeviceManagementService(context.Background(), MdmServerUpdateRequest{
+	_, err := c.UpdateMdmServer(context.Background(), MdmServerUpdateRequest{
 		Data: MdmServerUpdateRequestData{
 			Type:       "mdmServers",
 			ID:         "missing",
@@ -586,7 +586,7 @@ func TestUpdateDeviceManagementService_NotFound(t *testing.T) {
 	}
 }
 
-func TestDeleteDeviceManagementService_Success(t *testing.T) {
+func TestDeleteMdmServer_Success(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodDelete {
 			t.Errorf("expected DELETE, got %s", r.Method)
@@ -599,12 +599,12 @@ func TestDeleteDeviceManagementService_Success(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	if err := c.DeleteDeviceManagementService(context.Background(), "srv-1"); err != nil {
+	if err := c.DeleteMdmServer(context.Background(), "srv-1"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
-func TestDeleteDeviceManagementService_NotFound(t *testing.T) {
+func TestDeleteMdmServer_NotFound(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
@@ -613,7 +613,7 @@ func TestDeleteDeviceManagementService_NotFound(t *testing.T) {
 	defer server.Close()
 
 	c := newTestClient(t, server)
-	err := c.DeleteDeviceManagementService(context.Background(), "missing")
+	err := c.DeleteMdmServer(context.Background(), "missing")
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}

@@ -23,11 +23,11 @@ func main() {
 	}
 
 	if len(os.Args) < 2 {
-		log.Fatal("Usage: GetDeviceManagementServiceSerialNumbers <server-id>")
+		log.Fatal("Usage: GetMdmServerDeviceIDs <server-id>")
 	}
 	serverID := os.Args[1]
 
-	serialNumbers, err := c.GetDeviceManagementServiceSerialNumbers(context.Background(), serverID)
+	serialNumbers, err := c.GetMdmServerDeviceIDs(context.Background(), serverID)
 	if err != nil {
 		log.Fatalf("Error getting device serial numbers: %v", err)
 	}

@@ -22,7 +22,7 @@ func main() {
 		log.Fatalf("Failed to initialize client: %v", err)
 	}
 
-	servers, err := c.GetDeviceManagementServices(context.Background(), nil)
+	servers, err := c.GetMdmServers(context.Background(), nil)
 	if err != nil {
 		log.Fatalf("Error getting MDM servers: %v", err)
 	}

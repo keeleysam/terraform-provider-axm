@@ -87,7 +87,7 @@ func testAccNewClient(t *testing.T) *client.Client {
 func testAccGetExistingSerials(t *testing.T, serverID string) []string {
 	t.Helper()
 	c := testAccNewClient(t)
-	serials, err := c.GetDeviceManagementServiceSerialNumbers(context.Background(), serverID)
+	serials, err := c.GetMdmServerDeviceIDs(context.Background(), serverID)
 	if err != nil {
 		t.Fatalf("failed to query existing serials for server %s: %v", serverID, err)
 	}
@@ -429,7 +429,7 @@ func testAccCheckDeviceManagementServiceDestroyed(s *terraform.State) error {
 		if rs.Type != "axm_device_management_service" {
 			continue
 		}
-		if _, err := c.GetDeviceManagementService(context.Background(), rs.Primary.ID, nil); err == nil {
+		if _, err := c.GetMdmServer(context.Background(), rs.Primary.ID, nil); err == nil {
 			return fmt.Errorf("device management service %s still exists", rs.Primary.ID)
 		} else if !client.IsNotFound(err) {
 			return fmt.Errorf("unexpected error checking device management service %s: %w", rs.Primary.ID, err)

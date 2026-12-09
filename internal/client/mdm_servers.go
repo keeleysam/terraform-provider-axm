@@ -44,14 +44,14 @@ const (
 // it must not be listed here.
 const mdmServersFields = "serverName,serverType,status,enableMdmDisownFlag,defaultProductFamilies,lastConnectedDateTime,lastConnectedIp,createdDateTime,updatedDateTime"
 
-// MdmServerResponse represents a response that contains a single device management service resource.
+// MdmServerResponse represents a response that contains a single MDM server.
 type MdmServerResponse struct {
 	Data     MdmServer     `json:"data"`
 	Included []OrgDevice   `json:"included,omitempty"`
 	Links    DocumentLinks `json:"links"`
 }
 
-// MdmServersResponse represents a response that contains a list of device management service resources.
+// MdmServersResponse represents a response that contains a list of MDM server resources.
 type MdmServersResponse struct {
 	Data     []MdmServer        `json:"data"`
 	Included []OrgDevice        `json:"included,omitempty"`
@@ -59,7 +59,7 @@ type MdmServersResponse struct {
 	Meta     Meta               `json:"meta"`
 }
 
-// MdmServer represents the data structure that represents a device management service resource in an organization
+// MdmServer represents the data structure that represents an MDM server in an organization
 type MdmServer struct {
 	Type          string                 `json:"type"`
 	ID            string                 `json:"id"`
@@ -67,7 +67,7 @@ type MdmServer struct {
 	Relationships MdmServerRelationships `json:"relationships"`
 }
 
-// MdmServerAttribute represents attributes that describe a device management service resource
+// MdmServerAttribute represents attributes that describe an MDM server
 type MdmServerAttribute struct {
 	ServerName             string                   `json:"serverName"`
 	ServerType             string                   `json:"serverType"`
@@ -100,13 +100,13 @@ type MdmServerDevicesLinkagesResponse struct {
 	Meta  Meta               `json:"meta"`
 }
 
-// MdmServerCertificate represents an X.509 certificate to associate with a device management service.
+// MdmServerCertificate represents an X.509 certificate to associate with an MDM server.
 type MdmServerCertificate struct {
 	Name string `json:"name"`
 	Data string `json:"data"`
 }
 
-// MdmServerCreateRequest represents a request to create a new device management service.
+// MdmServerCreateRequest represents a request to create a new MDM server.
 type MdmServerCreateRequest struct {
 	Data MdmServerCreateRequestData `json:"data"`
 }
@@ -117,14 +117,14 @@ type MdmServerCreateRequestData struct {
 	Attributes MdmServerCreateAttributes `json:"attributes"`
 }
 
-// MdmServerCreateAttributes represents attributes for creating a device management service.
+// MdmServerCreateAttributes represents attributes for creating an MDM server.
 type MdmServerCreateAttributes struct {
 	ServerName          string               `json:"serverName"`
 	ServerCertificate   MdmServerCertificate `json:"serverCertificate"`
 	EnableMdmDisownFlag *bool                `json:"enableMdmDisownFlag,omitzero"`
 }
 
-// MdmServerUpdateRequest represents a request to update an existing device management service.
+// MdmServerUpdateRequest represents a request to update an existing MDM server.
 type MdmServerUpdateRequest struct {
 	Data MdmServerUpdateRequestData `json:"data"`
 }
@@ -136,16 +136,16 @@ type MdmServerUpdateRequestData struct {
 	Attributes MdmServerUpdateAttributes `json:"attributes"`
 }
 
-// MdmServerUpdateAttributes represents attributes for updating a device management service.
+// MdmServerUpdateAttributes represents attributes for updating an MDM server. Nil fields are left out of the request so Apple leaves them unchanged; a pointer to an empty DefaultProductFamilies slice clears the server's default product families.
 type MdmServerUpdateAttributes struct {
-	ServerName             *string                  `json:"serverName,omitzero"`
-	ServerCertificate      *MdmServerCertificate    `json:"serverCertificate,omitzero"`
-	DefaultProductFamilies []MdmServerProductFamily `json:"defaultProductFamilies,omitzero"`
-	EnableMdmDisownFlag    *bool                    `json:"enableMdmDisownFlag,omitzero"`
+	ServerName             *string                   `json:"serverName,omitzero"`
+	ServerCertificate      *MdmServerCertificate     `json:"serverCertificate,omitzero"`
+	DefaultProductFamilies *[]MdmServerProductFamily `json:"defaultProductFamilies,omitzero"`
+	EnableMdmDisownFlag    *bool                     `json:"enableMdmDisownFlag,omitzero"`
 }
 
-// GetDeviceManagementServices retrieves all MDM servers configured in the organization.
-func (c *Client) GetDeviceManagementServices(ctx context.Context, queryParams url.Values) ([]MdmServer, error) {
+// GetMdmServers retrieves all MDM servers configured in the organization.
+func (c *Client) GetMdmServers(ctx context.Context, queryParams url.Values) ([]MdmServer, error) {
 	var allServers []MdmServer
 	nextCursor := ""
 
@@ -203,8 +203,8 @@ func (c *Client) GetDeviceManagementServices(ctx context.Context, queryParams ur
 	return allServers, nil
 }
 
-// GetDeviceManagementServiceSerialNumbers retrieves all device serial numbers assigned to a specific MDM server identified by serverID.
-func (c *Client) GetDeviceManagementServiceSerialNumbers(ctx context.Context, serverID string) ([]string, error) {
+// GetMdmServerDeviceIDs retrieves all device serial numbers assigned to a specific MDM server identified by serverID.
+func (c *Client) GetMdmServerDeviceIDs(ctx context.Context, serverID string) ([]string, error) {
 	var allSerialNumbers []string
 	nextCursor := ""
 	limit := 1000
@@ -266,8 +266,8 @@ func (c *Client) GetDeviceManagementServiceSerialNumbers(ctx context.Context, se
 	return allSerialNumbers, nil
 }
 
-// GetDeviceManagementService retrieves a single MDM server by ID.
-func (c *Client) GetDeviceManagementService(ctx context.Context, id string, queryParams url.Values) (*MdmServer, error) {
+// GetMdmServer retrieves a single MDM server by ID.
+func (c *Client) GetMdmServer(ctx context.Context, id string, queryParams url.Values) (*MdmServer, error) {
 	if queryParams == nil {
 		queryParams = url.Values{}
 	}
@@ -302,8 +302,8 @@ func (c *Client) GetDeviceManagementService(ctx context.Context, id string, quer
 	return &response.Data, nil
 }
 
-// CreateDeviceManagementService creates a new device management service.
-func (c *Client) CreateDeviceManagementService(ctx context.Context, request MdmServerCreateRequest) (*MdmServer, error) {
+// CreateMdmServer creates a new MDM server.
+func (c *Client) CreateMdmServer(ctx context.Context, request MdmServerCreateRequest) (*MdmServer, error) {
 	jsonData, err := json.Marshal(request)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request payload: %w", err)
@@ -335,8 +335,8 @@ func (c *Client) CreateDeviceManagementService(ctx context.Context, request MdmS
 	return &response.Data, nil
 }
 
-// UpdateDeviceManagementService updates an existing device management service.
-func (c *Client) UpdateDeviceManagementService(ctx context.Context, request MdmServerUpdateRequest) (*MdmServer, error) {
+// UpdateMdmServer updates an existing MDM server.
+func (c *Client) UpdateMdmServer(ctx context.Context, request MdmServerUpdateRequest) (*MdmServer, error) {
 	jsonData, err := json.Marshal(request)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request payload: %w", err)
@@ -368,15 +368,15 @@ func (c *Client) UpdateDeviceManagementService(ctx context.Context, request MdmS
 	return &response.Data, nil
 }
 
-// ClearDeviceManagementServiceDefaultFamilies removes all default product family assignments
+// ClearMdmServerDefaultFamilies removes all default product family assignments
 // from an MDM server by sending defaultProductFamilies: [] explicitly.
-func (c *Client) ClearDeviceManagementServiceDefaultFamilies(ctx context.Context, id string) (*MdmServer, error) {
+func (c *Client) ClearMdmServerDefaultFamilies(ctx context.Context, id string) (*MdmServer, error) {
 	request := MdmServerUpdateRequest{
 		Data: MdmServerUpdateRequestData{
 			Type: "mdmServers",
 			ID:   id,
 			Attributes: MdmServerUpdateAttributes{
-				DefaultProductFamilies: []MdmServerProductFamily{},
+				DefaultProductFamilies: &[]MdmServerProductFamily{},
 			},
 		},
 	}
@@ -412,8 +412,8 @@ func (c *Client) ClearDeviceManagementServiceDefaultFamilies(ctx context.Context
 	return &response.Data, nil
 }
 
-// DeleteDeviceManagementService deletes a device management service by ID.
-func (c *Client) DeleteDeviceManagementService(ctx context.Context, id string) error {
+// DeleteMdmServer deletes an MDM server by ID.
+func (c *Client) DeleteMdmServer(ctx context.Context, id string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete,
 		fmt.Sprintf("%s/v1/mdmServers/%s", c.baseURL, url.PathEscape(id)), nil)
 	if err != nil {

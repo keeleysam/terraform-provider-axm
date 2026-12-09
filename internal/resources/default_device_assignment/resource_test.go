@@ -152,7 +152,7 @@ func testAccCheckLiveFamilies(t *testing.T, resourceName string, want ...string)
 		if !ok {
 			return fmt.Errorf("resource %s not found in state", resourceName)
 		}
-		srv, err := testAccNewClient(t).GetDeviceManagementService(context.Background(), rs.Primary.ID, nil)
+		srv, err := testAccNewClient(t).GetMdmServer(context.Background(), rs.Primary.ID, nil)
 		if err != nil {
 			return fmt.Errorf("GET %s: %w", rs.Primary.ID, err)
 		}

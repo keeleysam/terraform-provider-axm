@@ -131,7 +131,7 @@ func (d *DeviceManagementServiceDataSource) Read(ctx context.Context, req dataso
 	}
 	defer cancel()
 
-	srv, err := d.client.GetDeviceManagementService(readCtx, data.ID.ValueString(), nil)
+	srv, err := d.client.GetMdmServer(readCtx, data.ID.ValueString(), nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to read device management service", err.Error())
 		return

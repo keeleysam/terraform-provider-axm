@@ -87,7 +87,7 @@ func (d *DeviceManagementServiceSerialNumbersDataSource) Read(ctx context.Contex
 	}
 	defer cancel()
 
-	serialNumbers, err := d.client.GetDeviceManagementServiceSerialNumbers(readCtx, data.ServerID.ValueString())
+	serialNumbers, err := d.client.GetMdmServerDeviceIDs(readCtx, data.ServerID.ValueString())
 
 	if err != nil {
 		resp.Diagnostics.AddError(

@@ -60,7 +60,7 @@ func (r *DefaultDeviceAssignmentResource) Read(ctx context.Context, req resource
 	// GET each referenced server and build the current family → serverID map.
 	current := make(map[string]string) // family constant → server ID
 	for id := range serverIDs {
-		srv, err := r.client.GetDeviceManagementService(ctx, id, url.Values{})
+		srv, err := r.client.GetMdmServer(ctx, id, url.Values{})
 		if err != nil {
 			resp.Diagnostics.AddError(fmt.Sprintf("Failed to read MDM server %s", id), err.Error())
 			return
@@ -190,15 +190,15 @@ func (r *DefaultDeviceAssignmentResource) applyAssignments(ctx context.Context, 
 // setFamilies sends a single PATCH for a server. Empty slice clears all families.
 func (r *DefaultDeviceAssignmentResource) setFamilies(ctx context.Context, serverID string, families []client.MdmServerProductFamily) error {
 	if len(families) == 0 {
-		_, err := r.client.ClearDeviceManagementServiceDefaultFamilies(ctx, serverID)
+		_, err := r.client.ClearMdmServerDefaultFamilies(ctx, serverID)
 		return err
 	}
-	_, err := r.client.UpdateDeviceManagementService(ctx, client.MdmServerUpdateRequest{
+	_, err := r.client.UpdateMdmServer(ctx, client.MdmServerUpdateRequest{
 		Data: client.MdmServerUpdateRequestData{
 			Type: "mdmServers",
 			ID:   serverID,
 			Attributes: client.MdmServerUpdateAttributes{
-				DefaultProductFamilies: families,
+				DefaultProductFamilies: &families,
 			},
 		},
 	})

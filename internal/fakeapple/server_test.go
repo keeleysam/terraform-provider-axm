@@ -52,11 +52,11 @@ func apiError(t *testing.T, err error) *client.APIError {
 }
 
 func patchFamilies(ctx context.Context, c *client.Client, id string, families ...client.MdmServerProductFamily) (*client.MdmServer, error) {
-	return c.UpdateDeviceManagementService(ctx, client.MdmServerUpdateRequest{
+	return c.UpdateMdmServer(ctx, client.MdmServerUpdateRequest{
 		Data: client.MdmServerUpdateRequestData{
 			Type:       "mdmServers",
 			ID:         id,
-			Attributes: client.MdmServerUpdateAttributes{DefaultProductFamilies: families},
+			Attributes: client.MdmServerUpdateAttributes{DefaultProductFamilies: &families},
 		},
 	})
 }
@@ -158,14 +158,14 @@ func TestFakeDefaultsConflict(t *testing.T) {
 		t.Errorf("refused PATCH changed families to %v", got)
 	}
 
-	cleared, err := c.ClearDeviceManagementServiceDefaultFamilies(ctx, holder)
+	cleared, err := c.ClearMdmServerDefaultFamilies(ctx, holder)
 	if err != nil {
 		t.Fatalf("clear: %v", err)
 	}
 	if cleared.Attributes.DefaultProductFamilies != nil {
 		t.Errorf("PATCH [] response families = %#v, want null", cleared.Attributes.DefaultProductFamilies)
 	}
-	read, err := c.GetDeviceManagementService(ctx, holder, nil)
+	read, err := c.GetMdmServer(ctx, holder, nil)
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -195,7 +195,7 @@ func TestFakeDeleteRefusedWithDevices(t *testing.T) {
 	s.AddOrgDevice("F4GX2FTFJC6F", "iPhone")
 	s.SetAssigned("F4GX2FTFJC6F", id)
 
-	err := c.DeleteDeviceManagementService(ctx, id)
+	err := c.DeleteMdmServer(ctx, id)
 	if !client.IsConflict(err) {
 		t.Fatalf("expected 409 with a device assigned, got %v", err)
 	}
@@ -210,23 +210,23 @@ func TestFakeDeleteRefusedWithDevices(t *testing.T) {
 	if _, err := patchFamilies(ctx, c, id, client.MdmServerProductFamilyIPhone); err != nil {
 		t.Fatalf("set families: %v", err)
 	}
-	if err := c.DeleteDeviceManagementService(ctx, id); !client.IsConflict(err) {
+	if err := c.DeleteMdmServer(ctx, id); !client.IsConflict(err) {
 		t.Fatalf("expected 409 while families are set, got %v", err)
 	}
 
-	if _, err := c.ClearDeviceManagementServiceDefaultFamilies(ctx, id); err != nil {
+	if _, err := c.ClearMdmServerDefaultFamilies(ctx, id); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
-	if err := c.DeleteDeviceManagementService(ctx, id); err != nil {
+	if err := c.DeleteMdmServer(ctx, id); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 	if !s.MdmServer(id).Deleted {
 		t.Error("server not marked deleted")
 	}
-	if _, err := c.GetDeviceManagementService(ctx, id, nil); !client.IsNotFound(err) {
+	if _, err := c.GetMdmServer(ctx, id, nil); !client.IsNotFound(err) {
 		t.Errorf("GET after delete: expected 404, got %v", err)
 	}
-	servers, err := c.GetDeviceManagementServices(ctx, nil)
+	servers, err := c.GetMdmServers(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestFakeAssignedServer404(t *testing.T) {
 	if device.Attributes.Status != "ASSIGNED" || device.Attributes.ProductFamily != "iPhone" {
 		t.Errorf("device attributes = %+v", device.Attributes)
 	}
-	serials, err := c.GetDeviceManagementServiceSerialNumbers(ctx, id)
+	serials, err := c.GetMdmServerDeviceIDs(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +395,7 @@ func TestFakeMdmServerLifecycle(t *testing.T) {
 	ctx := context.Background()
 
 	cert := client.MdmServerCertificate{Name: "fleet.pem", Data: "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t"}
-	created, err := c.CreateDeviceManagementService(ctx, client.MdmServerCreateRequest{
+	created, err := c.CreateMdmServer(ctx, client.MdmServerCreateRequest{
 		Data: client.MdmServerCreateRequestData{
 			Type:       "mdmServers",
 			Attributes: client.MdmServerCreateAttributes{ServerName: "fleet", ServerCertificate: cert},
@@ -420,7 +420,7 @@ func TestFakeMdmServerLifecycle(t *testing.T) {
 
 	name := "fleet-renamed"
 	disown := false
-	if _, err := c.UpdateDeviceManagementService(ctx, client.MdmServerUpdateRequest{Data: client.MdmServerUpdateRequestData{
+	if _, err := c.UpdateMdmServer(ctx, client.MdmServerUpdateRequest{Data: client.MdmServerUpdateRequestData{
 		Type: "mdmServers", ID: created.ID,
 		Attributes: client.MdmServerUpdateAttributes{ServerName: &name, EnableMdmDisownFlag: &disown},
 	}}); err != nil {
@@ -432,7 +432,7 @@ func TestFakeMdmServerLifecycle(t *testing.T) {
 	}
 
 	for range 2 {
-		if _, err := c.UpdateDeviceManagementService(ctx, client.MdmServerUpdateRequest{Data: client.MdmServerUpdateRequestData{
+		if _, err := c.UpdateMdmServer(ctx, client.MdmServerUpdateRequest{Data: client.MdmServerUpdateRequestData{
 			Type: "mdmServers", ID: created.ID,
 			Attributes: client.MdmServerUpdateAttributes{ServerCertificate: &cert},
 		}}); err != nil {
@@ -443,7 +443,7 @@ func TestFakeMdmServerLifecycle(t *testing.T) {
 		t.Errorf("CertificatePatches = %d, want 2 (identical certificates still count)", got)
 	}
 
-	servers, err := c.GetDeviceManagementServices(ctx, nil)
+	servers, err := c.GetMdmServers(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

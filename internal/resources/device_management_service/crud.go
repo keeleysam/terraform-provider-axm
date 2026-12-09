@@ -99,7 +99,7 @@ func (r *DeviceManagementServiceResource) Create(ctx context.Context, req resour
 		EnableMdmDisownFlag: enableDisown,
 	}
 
-	srv, err := r.client.CreateDeviceManagementService(createCtx, client.MdmServerCreateRequest{
+	srv, err := r.client.CreateMdmServer(createCtx, client.MdmServerCreateRequest{
 		Data: client.MdmServerCreateRequestData{Type: "mdmServers", Attributes: attrs},
 	})
 	if err != nil {
@@ -213,7 +213,7 @@ func (r *DeviceManagementServiceResource) Read(ctx context.Context, req resource
 	}
 	defer cancel()
 
-	srv, err := r.client.GetDeviceManagementService(readCtx, data.ID.ValueString(), nil)
+	srv, err := r.client.GetMdmServer(readCtx, data.ID.ValueString(), nil)
 	if err != nil {
 		if client.IsNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -234,7 +234,7 @@ func (r *DeviceManagementServiceResource) Read(ctx context.Context, req resource
 	data.DefaultProductFamilies = common.StringsToList(ctx, srv.Attributes.DefaultProductFamilies)
 	data.AllowRelease = types.BoolPointerValue(srv.Attributes.EnableMdmDisownFlag)
 
-	deviceIDs, err := r.client.GetDeviceManagementServiceSerialNumbers(readCtx, data.ID.ValueString())
+	deviceIDs, err := r.client.GetMdmServerDeviceIDs(readCtx, data.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read device assignments", err.Error())
 		return
@@ -308,7 +308,7 @@ func (r *DeviceManagementServiceResource) Update(ctx context.Context, req resour
 		}
 
 		if changed {
-			srv, err := r.client.UpdateDeviceManagementService(updateCtx, client.MdmServerUpdateRequest{
+			srv, err := r.client.UpdateMdmServer(updateCtx, client.MdmServerUpdateRequest{
 				Data: client.MdmServerUpdateRequestData{
 					Type:       "mdmServers",
 					ID:         plan.ID.ValueString(),
@@ -331,7 +331,7 @@ func (r *DeviceManagementServiceResource) Update(ctx context.Context, req resour
 		}
 	}
 
-	currentDeviceIDs, err := r.client.GetDeviceManagementServiceSerialNumbers(updateCtx, plan.ID.ValueString())
+	currentDeviceIDs, err := r.client.GetMdmServerDeviceIDs(updateCtx, plan.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to get current device assignments", err.Error())
 		return
@@ -490,7 +490,7 @@ func (r *DeviceManagementServiceResource) Delete(ctx context.Context, req resour
 	defer cancel()
 
 	// GET the server first — confirms it exists and reveals current family assignments.
-	srv, err := r.client.GetDeviceManagementService(deleteCtx, data.ID.ValueString(), nil)
+	srv, err := r.client.GetMdmServer(deleteCtx, data.ID.ValueString(), nil)
 	if err != nil {
 		if client.IsNotFound(err) {
 			return
@@ -502,14 +502,14 @@ func (r *DeviceManagementServiceResource) Delete(ctx context.Context, req resour
 	// Clear default product family assignments only if any are set.
 	// Apple returns 400 when PATCHing defaultProductFamilies: [] on a server that has none.
 	if len(srv.Attributes.DefaultProductFamilies) > 0 {
-		if _, err := r.client.ClearDeviceManagementServiceDefaultFamilies(deleteCtx, data.ID.ValueString()); err != nil {
+		if _, err := r.client.ClearMdmServerDefaultFamilies(deleteCtx, data.ID.ValueString()); err != nil {
 			resp.Diagnostics.AddError("Failed to clear default product families before deletion", err.Error())
 			return
 		}
 	}
 
 	// Unassign all devices before deletion.
-	currentDeviceIDs, err := r.client.GetDeviceManagementServiceSerialNumbers(deleteCtx, data.ID.ValueString())
+	currentDeviceIDs, err := r.client.GetMdmServerDeviceIDs(deleteCtx, data.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to get device assignments before deletion", err.Error())
 		return
@@ -541,7 +541,7 @@ func (r *DeviceManagementServiceResource) Delete(ctx context.Context, req resour
 		}
 	}
 
-	if err := r.client.DeleteDeviceManagementService(deleteCtx, data.ID.ValueString()); err != nil {
+	if err := r.client.DeleteMdmServer(deleteCtx, data.ID.ValueString()); err != nil {
 		if client.IsNotFound(err) {
 			return
 		}

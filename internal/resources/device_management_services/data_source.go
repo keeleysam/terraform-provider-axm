@@ -119,7 +119,7 @@ func (d *DeviceManagementServicesDataSource) Read(ctx context.Context, req datas
 	}
 	defer cancel()
 
-	servers, err := d.client.GetDeviceManagementServices(readCtx, nil)
+	servers, err := d.client.GetMdmServers(readCtx, nil)
 
 	if err != nil {
 		resp.Diagnostics.AddError(
