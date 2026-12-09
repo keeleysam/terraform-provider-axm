@@ -73,6 +73,7 @@ type Server struct {
 	orgDeviceOrder []string
 
 	activities      map[string]*activity
+	activityOrder   []string
 	activityOutcome string
 }
 

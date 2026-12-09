@@ -6,12 +6,15 @@ package client
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCreateOrgDeviceActivity_Assign(t *testing.T) {
@@ -514,4 +517,175 @@ func TestGetOrgDeviceActivity_WithQueryParams(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+}
+
+// activityServer serves GET /v1/orgDeviceActivities/act-1, reporting IN_PROGRESS until polls reaches doneAfter and then the given final status and subStatus (doneAfter 0 never finishes). The activity log is served at /logs/act-1 behind a signed-looking downloadUrl.
+func activityServer(t *testing.T, doneAfter int, status, subStatus, csvLog string) (*httptest.Server, *int) {
+	t.Helper()
+	polls := 0
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/logs/act-1" {
+			if r.Header.Get("Authorization") != "" {
+				t.Errorf("activity log download carried an Authorization header")
+			}
+			_, _ = w.Write([]byte(csvLog))
+			return
+		}
+		if r.URL.Path != "/v1/orgDeviceActivities/act-1" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		polls++
+		attrs := OrgDeviceActivityAttributes{Status: "IN_PROGRESS", SubStatus: "SUBMITTED", CreatedDateTime: "2026-12-09T10:00:00.000Z"}
+		if doneAfter > 0 && polls >= doneAfter {
+			attrs.Status = status
+			attrs.SubStatus = subStatus
+			attrs.CompletedDateTime = "2026-12-09T10:00:05.000Z"
+			attrs.DownloadURL = server.URL + "/logs/act-1?X-Amz-Signature=secret"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(mustMarshalJSON(t, OrgDeviceActivityResponse{Data: OrgDeviceActivity{Type: "orgDeviceActivities", ID: "act-1", Attributes: attrs}}))
+	}))
+	t.Cleanup(server.Close)
+	return server, &polls
+}
+
+func TestWaitForOrgDeviceActivity(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		server, polls := activityServer(t, 2, "COMPLETED", "COMPLETED_WITH_SUCCESS", "")
+		c := newTestClient(t, server)
+		activity, err := c.WaitForOrgDeviceActivity(context.Background(), "act-1", time.Millisecond)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if activity.ID != "act-1" || activity.Attributes.Status != "COMPLETED" || activity.Attributes.SubStatus != "COMPLETED_WITH_SUCCESS" {
+			t.Errorf("unexpected activity: %+v", activity)
+		}
+		if *polls != 2 {
+			t.Errorf("expected 2 polls, got %d", *polls)
+		}
+	})
+
+	t.Run("partial_failure", func(t *testing.T) {
+		csvLog := "Activity ID,act-1\n\nserial_number,operation_status,operation_substatus\nSN001,SUCCESS,\nSN002,FAILED,DEVICE_NOT_ELIGIBLE\n"
+		server, _ := activityServer(t, 1, "COMPLETED", "COMPLETED_WITH_ERRORS", csvLog)
+		c := newTestClient(t, server)
+		activity, err := c.WaitForOrgDeviceActivity(context.Background(), "act-1", time.Millisecond)
+		if err == nil {
+			t.Fatalf("expected an error, got activity %+v", activity)
+		}
+		var actErr *ActivityError
+		if !errors.As(err, &actErr) {
+			t.Fatalf("expected *ActivityError, got %T: %v", err, err)
+		}
+		if actErr.Status != "COMPLETED" || actErr.SubStatus != "COMPLETED_WITH_ERRORS" {
+			t.Errorf("unexpected status %q / %q", actErr.Status, actErr.SubStatus)
+		}
+		if !strings.Contains(actErr.Log, "SN002") || !strings.Contains(actErr.Log, "DEVICE_NOT_ELIGIBLE") {
+			t.Errorf("log does not name the failed device: %q", actErr.Log)
+		}
+		if strings.Contains(actErr.Log, "SN001") {
+			t.Errorf("log names a device that succeeded: %q", actErr.Log)
+		}
+		if strings.Contains(err.Error(), "X-Amz-Signature") || strings.Contains(err.Error(), "/logs/") {
+			t.Errorf("error leaks the signed download URL: %q", err.Error())
+		}
+		if !strings.Contains(err.Error(), "COMPLETED_WITH_ERRORS") || !strings.Contains(err.Error(), "SN002") {
+			t.Errorf("error message lacks the sub-status or log: %q", err.Error())
+		}
+	})
+
+	t.Run("failed", func(t *testing.T) {
+		server, _ := activityServer(t, 1, "FAILED", "FAILED_INTERNAL_ERROR", "serial_number,operation_status,operation_substatus\nSN001,FAILED,INTERNAL\n")
+		c := newTestClient(t, server)
+		_, err := c.WaitForOrgDeviceActivity(context.Background(), "act-1", time.Millisecond)
+		var actErr *ActivityError
+		if !errors.As(err, &actErr) || actErr.Status != "FAILED" || !strings.Contains(actErr.Log, "SN001") {
+			t.Fatalf("expected *ActivityError for FAILED with log, got %v", err)
+		}
+	})
+
+	t.Run("context_deadline", func(t *testing.T) {
+		server, polls := activityServer(t, 0, "", "", "")
+		c := newTestClient(t, server)
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		_, err := c.WaitForOrgDeviceActivity(ctx, "act-1", 5*time.Millisecond)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected context.DeadlineExceeded, got %v", err)
+		}
+		if *polls < 3 {
+			t.Errorf("expected polling to continue until the deadline, got %d polls", *polls)
+		}
+	})
+}
+
+func TestDownloadAndParseActivityLog(t *testing.T) {
+	c := &Client{httpClient: &http.Client{}}
+
+	t.Run("empty_url", func(t *testing.T) {
+		_, err := c.downloadAndParseActivityLog(context.Background(), "")
+		if err == nil || !strings.Contains(err.Error(), "no download URL provided") {
+			t.Fatalf("expected 'no download URL provided', got %v", err)
+		}
+	})
+
+	serve := func(t *testing.T, status int, body string) string {
+		t.Helper()
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(server.Close)
+		return server.URL + "/log?X-Amz-Signature=secret"
+	}
+
+	t.Run("all_success_csv", func(t *testing.T) {
+		summary, err := c.downloadAndParseActivityLog(context.Background(), serve(t, http.StatusOK, "serial_number,operation_status,operation_substatus\nSN001,SUCCESS,\nSN002,SUCCESS,\n"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !strings.Contains(summary, "no device errors") {
+			t.Errorf("expected success summary, got %q", summary)
+		}
+	})
+
+	t.Run("csv_with_errors", func(t *testing.T) {
+		summary, err := c.downloadAndParseActivityLog(context.Background(), serve(t, http.StatusOK, "serial_number,operation_status,operation_substatus\nSN001,SUCCESS,\nSN002,FAILED,DEVICE_NOT_FOUND\nSN003,FAILED,ALREADY_ASSIGNED\n"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		for _, want := range []string{"2 device error(s)", "SN002", "DEVICE_NOT_FOUND", "SN003"} {
+			if !strings.Contains(summary, want) {
+				t.Errorf("expected %q in summary, got %q", want, summary)
+			}
+		}
+	})
+
+	t.Run("csv_with_many_errors", func(t *testing.T) {
+		var b strings.Builder
+		b.WriteString("serial_number,operation_status,operation_substatus\n")
+		for i := range 15 {
+			fmt.Fprintf(&b, "SN%03d,FAILED,ERROR\n", i)
+		}
+		summary, err := c.downloadAndParseActivityLog(context.Background(), serve(t, http.StatusOK, b.String()))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !strings.Contains(summary, "15 device error(s)") || !strings.Contains(summary, "5 more") {
+			t.Errorf("expected count and truncation, got %q", summary)
+		}
+	})
+
+	t.Run("http_error", func(t *testing.T) {
+		_, err := c.downloadAndParseActivityLog(context.Background(), serve(t, http.StatusInternalServerError, ""))
+		if err == nil || !strings.Contains(err.Error(), "HTTP 500") {
+			t.Fatalf("expected 'HTTP 500' in error, got %v", err)
+		}
+		if strings.Contains(err.Error(), "X-Amz-Signature") {
+			t.Errorf("error leaks the signed URL: %q", err.Error())
+		}
+	})
 }

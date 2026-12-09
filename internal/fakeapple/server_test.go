@@ -395,6 +395,96 @@ func TestFakeActivityFailureOutcome(t *testing.T) {
 	}
 }
 
+func TestFakeMigrationActivities(t *testing.T) {
+	s := fakeapple.New(t)
+	c := newClient(t, s)
+	ctx := context.Background()
+
+	source := s.AddMdmServer("source")
+	dest := s.AddMdmServer("destination")
+	s.AddOrgDevice("FFNX66MNJC6C", "iPhone")
+	s.AddOrgDevice("FFNY13T6JC6C", "iPhone")
+	for _, serial := range []string{"FFNX66MNJC6C", "FFNY13T6JC6C"} {
+		s.SetAssigned(serial, source)
+	}
+	s.SetMdmMigrationCapable("FFNX66MNJC6C", true)
+
+	run := func(activityType client.OrgDeviceActivityType, serials []string, opts ...client.ActivityOption) error {
+		t.Helper()
+		created, err := c.CreateOrgDeviceActivity(ctx, activityType, serials, opts...)
+		if err != nil {
+			return err
+		}
+		_, err = c.WaitForOrgDeviceActivity(ctx, created.ID, time.Millisecond)
+		return err
+	}
+
+	deadline := time.Now().Add(30 * 24 * time.Hour).Truncate(time.Second)
+	sent := deadline.In(time.FixedZone("EST", -5*3600)).Format(time.RFC3339)
+	apple := deadline.UTC().Format("2006-01-02T15:04:05.000Z")
+
+	err := run(client.OrgDeviceActivityAssignWithMDMMigrationDeadline, []string{"FFNX66MNJC6C", "FFNY13T6JC6C"}, client.WithMdmServer(dest), client.WithMigrationDeadline(sent))
+	var actErr *client.ActivityError
+	if !errors.As(err, &actErr) || actErr.SubStatus != "COMPLETED_WITH_ERRORS" {
+		t.Fatalf("expected COMPLETED_WITH_ERRORS for a batch with an incapable device, got %v", err)
+	}
+	if !strings.Contains(actErr.Log, "FFNY13T6JC6C") || strings.Contains(actErr.Log, "FFNX66MNJC6C") {
+		t.Errorf("log should name only the incapable device: %q", actErr.Log)
+	}
+	if got := s.Assigned("FFNX66MNJC6C"); got != dest {
+		t.Errorf("capable device on %q, want %q", got, dest)
+	}
+	if got := s.Assigned("FFNY13T6JC6C"); got != source {
+		t.Errorf("incapable device moved to %q", got)
+	}
+	dev, err := c.GetOrgDevice(ctx, "FFNX66MNJC6C", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := dev.Attributes; !a.IsMdmMigrationCapable || a.MdmMigrationStatus != "REQUESTED" || a.MdmMigrationDeadlineDateTime != apple {
+		t.Errorf("migrating device attributes = capable %v, status %q, deadline %q", a.IsMdmMigrationCapable, a.MdmMigrationStatus, a.MdmMigrationDeadlineDateTime)
+	}
+	if all := s.Activities(); len(all) != 1 || all[0].Deadline != sent || all[0].ServerID != dest || all[0].SubStatus != "COMPLETED_WITH_ERRORS" {
+		t.Errorf("Activities() = %+v", all)
+	}
+
+	later := deadline.Add(24 * time.Hour)
+	if err := run(client.OrgDeviceActivityUpdateMDMMigrationDeadline, []string{"FFNX66MNJC6C"}, client.WithMigrationDeadline(later.Format(time.RFC3339))); err != nil {
+		t.Fatalf("update deadline: %v", err)
+	}
+	if got := s.MdmMigration("FFNX66MNJC6C").Deadline; got != later.UTC().Format("2006-01-02T15:04:05.000Z") {
+		t.Errorf("deadline after update = %q", got)
+	}
+	if err := run(client.OrgDeviceActivityUpdateMDMMigrationDeadline, []string{"FFNY13T6JC6C"}, client.WithMigrationDeadline(later.Format(time.RFC3339))); !errors.As(err, &actErr) {
+		t.Errorf("update for a device that is not migrating should fail, got %v", err)
+	}
+
+	if err := run(client.OrgDeviceActivityCancelMDMMigration, []string{"FFNX66MNJC6C"}); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if got := s.Assigned("FFNX66MNJC6C"); got != source {
+		t.Errorf("canceled device on %q, want it back on %q", got, source)
+	}
+	if m := s.MdmMigration("FFNX66MNJC6C"); m.Status != "" || m.Deadline != "" || !m.Capable {
+		t.Errorf("migration after cancel = %+v", m)
+	}
+
+	conflict := func(name string, err error) {
+		t.Helper()
+		if apiErr := apiError(t, err); apiErr.StatusCode != http.StatusConflict {
+			t.Errorf("%s: status %d, want 409", name, apiErr.StatusCode)
+		}
+	}
+	_, err = c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityAssignDevices, []string{"FFNX66MNJC6C"}, client.WithMdmServer(dest), client.WithMigrationDeadline(sent))
+	conflict("deadline on ASSIGN_DEVICES", err)
+	_, err = c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityAssignWithMDMMigrationDeadline, []string{"FFNX66MNJC6C"}, client.WithMdmServer(dest))
+	conflict("migration without a deadline", err)
+	_, err = c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityAssignWithMDMMigrationDeadline, []string{"FFNX66MNJC6C"}, client.WithMdmServer(dest), client.WithMigrationDeadline(time.Now().Add(91*24*time.Hour).Format(time.RFC3339)))
+	conflict("deadline beyond 90 days", err)
+	_, err = c.CreateOrgDeviceActivity(ctx, client.OrgDeviceActivityReleaseDevices, []string{"FFNX66MNJC6C"})
+	conflict("RELEASE_DEVICES", err)
+}
+
 func TestFakeMdmServerLifecycle(t *testing.T) {
 	s := fakeapple.New(t)
 	c := newClient(t, s)

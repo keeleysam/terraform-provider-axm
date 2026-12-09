@@ -10,11 +10,25 @@ import (
 )
 
 type orgDevice struct {
-	serial         string
-	productFamily  string
-	added          string
-	updated        string
-	assignedServer string
+	serial          string
+	productFamily   string
+	added           string
+	updated         string
+	assignedServer  string
+	migration       MdmMigration
+	migrationSource string
+}
+
+// MdmMigration is a device's MDM migration state as the orgDevices attributes report it: isMdmMigrationCapable, mdmMigrationStatus (REQUESTED, STARTED, SUCCESS, FAILED or "" for none) and mdmMigrationDeadlineDateTime ("" for none).
+type MdmMigration struct {
+	Capable  bool
+	Status   string
+	Deadline string
+}
+
+// migrating reports whether a migration is in progress, the only time Apple accepts UPDATE_MDM_MIGRATION_DEADLINE and CANCEL_MDM_MIGRATION.
+func (m MdmMigration) migrating() bool {
+	return m.Status == "REQUESTED" || m.Status == "STARTED"
 }
 
 func (s *Server) orgDeviceRoutes() []route {
@@ -60,6 +74,34 @@ func (s *Server) Assigned(serial string) string {
 	return s.mustOrgDevice(serial).assignedServer
 }
 
+// SetMdmMigrationCapable sets a device's isMdmMigrationCapable, which ASSIGN_DEVICES_WITH_MDM_MIGRATION_DEADLINE requires. Devices start not capable, like every device in the live test organization.
+func (s *Server) SetMdmMigrationCapable(serial string, capable bool) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.mustOrgDevice(serial)
+	d.migration.Capable = capable
+	d.updated = now()
+}
+
+// SetMdmMigration replaces a device's migration state, as if the migration progressed on Apple's side (for example to SUCCESS).
+func (s *Server) SetMdmMigration(serial string, m MdmMigration) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.mustOrgDevice(serial)
+	d.migration = m
+	d.updated = now()
+}
+
+// MdmMigration returns a device's migration state.
+func (s *Server) MdmMigration(serial string) MdmMigration {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mustOrgDevice(serial).migration
+}
+
 func (s *Server) mustOrgDevice(serial string) *orgDevice {
 	s.t.Helper()
 	d, ok := s.orgDevices[serial]
@@ -100,9 +142,9 @@ func (s *Server) orgDeviceResource(d *orgDevice) map[string]any {
 			"wifiMacAddress":               "",
 			"bluetoothMacAddress":          "",
 			"ethernetMacAddress":           []string{},
-			"isMdmMigrationCapable":        false,
-			"mdmMigrationStatus":           nil,
-			"mdmMigrationDeadlineDateTime": nil,
+			"isMdmMigrationCapable":        d.migration.Capable,
+			"mdmMigrationStatus":           nullable(d.migration.Status),
+			"mdmMigrationDeadlineDateTime": nullable(d.migration.Deadline),
 		},
 		"relationships": map[string]any{
 			"assignedServer": map[string]any{"links": map[string]any{
@@ -182,4 +224,12 @@ func (s *Server) getAssignedServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeMdmServer(w, http.StatusOK, m, nil, s.URL+r.URL.Path)
+}
+
+// nullable renders "" as JSON null.
+func nullable(v string) any {
+	if v == "" {
+		return nil
+	}
+	return v
 }
