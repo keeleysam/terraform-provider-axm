@@ -443,7 +443,7 @@ func (r *BlueprintResource) updateBlueprintRelationships(ctx context.Context, ol
 	oldSets := oldState.relationshipSets()
 
 	for i, rs := range plan.relationshipSets() {
-		if !managed(*rs.set) {
+		if !managed(*rs.set) || rs.set.IsUnknown() {
 			continue
 		}
 		var current []string

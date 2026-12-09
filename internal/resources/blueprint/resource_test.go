@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	resourceschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -28,6 +30,7 @@ import (
 
 	"github.com/neilmartin83/terraform-provider-axm/internal/acctest"
 	"github.com/neilmartin83/terraform-provider-axm/internal/fakeapple"
+	axmprovider "github.com/neilmartin83/terraform-provider-axm/internal/provider"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/blueprint"
 )
 
@@ -511,6 +514,7 @@ func TestBlueprint_managedSetIsAuthoritative(t *testing.T) {
 	s := fakeapple.New(t)
 	acctest.UseFake(t, s)
 	var id string
+	var writes int
 	config := func(apps ...string) string {
 		return blueprintConfig("tf-bp-apps", fmt.Sprintf("org_device_ids = [%q]\n  app_ids = [%s]", testDevice, quoteAll(apps)))
 	}
@@ -559,8 +563,32 @@ func TestBlueprint_managedSetIsAuthoritative(t *testing.T) {
 					}),
 				),
 			},
+			{
+				PreConfig: func() {
+					s.AttachToBlueprint(id, "apps", testApp2)
+					writes = appsWrites(s)
+				},
+				Config: blueprintConfig("tf-bp-apps", fmt.Sprintf("org_device_ids = [%q]", testDevice)),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("app_ids"), knownvalue.Null()),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkMembers(s, &id, "apps", testApp, testApp2),
+					check(func() error {
+						if n := appsWrites(s); n != writes {
+							return fmt.Errorf("%d POST/DELETE requests to /relationships/apps after app_ids left config", n-writes)
+						}
+						return nil
+					}),
+				),
+			},
 		},
 	})
+}
+
+// appsWrites counts POST and DELETE requests to the apps relationship of any blueprint.
+func appsWrites(s *fakeapple.Server) int {
+	return s.BlueprintRelationshipRequests("POST", "apps") + s.BlueprintRelationshipRequests("DELETE", "apps")
 }
 
 func quoteAll(ids []string) string {
@@ -817,4 +845,81 @@ func TestBlueprint_upgradeStateFrom1x(t *testing.T) {
 	if _, ok := attrs["device_ids"]; ok {
 		t.Error("device_ids is still in the upgraded state")
 	}
+}
+
+// v1xProvider is the real provider with axm_blueprint swapped for the 1.x-shaped shim, so a test step can write schema version 0 state.
+type v1xProvider struct {
+	provider.Provider
+}
+
+func (p v1xProvider) Resources(ctx context.Context) []func() tfresource.Resource {
+	var out []func() tfresource.Resource
+	for _, f := range p.Provider.Resources(ctx) {
+		resp := tfresource.MetadataResponse{}
+		f().Metadata(ctx, tfresource.MetadataRequest{ProviderTypeName: "axm"}, &resp)
+		if resp.TypeName == "axm_blueprint" {
+			out = append(out, blueprint.NewBlueprintResourceV0)
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+var v1xProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
+	"axm": func() (tfprotov6.ProviderServer, error) {
+		return providerserver.NewProtocol6WithError(v1xProvider{axmprovider.New("test")()})()
+	},
+}
+
+func TestBlueprint_upgradeThenOmitSetDoesNotClear(t *testing.T) {
+	s := fakeapple.New(t)
+	acctest.UseFake(t, s)
+	id := s.AddBlueprint("legacy-bp", map[string][]string{"orgDevices": {testDevice}, "apps": {testApp, testApp2}})
+
+	resource.UnitTest(t, resource.TestCase{
+		CheckDestroy: checkDeleted(s, &id),
+		Steps: []resource.TestStep{
+			{
+				ProtoV6ProviderFactories: v1xProviderFactories,
+				Config: fmt.Sprintf(`
+import {
+  to = %s
+  id = %q
+}
+
+resource "axm_blueprint" "test" {
+  name       = "legacy-bp"
+  device_ids = [%q]
+}
+`, addr, id, testDevice),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("app_ids"), knownvalue.SetSizeExact(2)),
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("device_ids"), knownvalue.SetSizeExact(1)),
+				},
+			},
+			{
+				ProtoV6ProviderFactories: acctest.ProviderFactories,
+				Config:                   blueprintConfig("legacy-bp-renamed", fmt.Sprintf("org_device_ids = [%q]", testDevice)),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("app_ids"), knownvalue.Null()),
+					statecheck.ExpectKnownValue(addr, tfjsonpath.New("org_device_ids"), knownvalue.SetExact([]knownvalue.Check{knownvalue.StringExact(testDevice)})),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "name", "legacy-bp-renamed"),
+					checkMembers(s, &id, "apps", testApp, testApp2),
+					checkMembers(s, &id, "orgDevices", testDevice),
+					check(func() error {
+						if n := appsWrites(s); n != 0 {
+							return fmt.Errorf("%d POST/DELETE requests were sent to /relationships/apps", n)
+						}
+						return nil
+					}),
+				),
+			},
+		},
+	})
 }

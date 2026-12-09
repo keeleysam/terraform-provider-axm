@@ -4,7 +4,11 @@
 package blueprint
 
 import (
+	"context"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func TestBuildRelationshipData(t *testing.T) {
@@ -89,4 +93,24 @@ func TestDiffIDs(t *testing.T) {
 			t.Errorf("expected toRemove [b], got %v", toRemove)
 		}
 	})
+}
+
+// TestUpdateRelationshipsSkipsUnknown checks that an unknown planned set is never diffed as an empty list. The resource has no client, so any request would panic.
+func TestUpdateRelationshipsSkipsUnknown(t *testing.T) {
+	r := &BlueprintResource{}
+	oldState := BlueprintModel{
+		ID:               types.StringValue("bp-1"),
+		AppIDs:           types.SetValueMust(types.StringType, []attr.Value{types.StringValue("a1"), types.StringValue("a2")}),
+		ConfigurationIDs: types.SetNull(types.StringType),
+		PackageIDs:       types.SetNull(types.StringType),
+		OrgDeviceIDs:     types.SetNull(types.StringType),
+		UserIDs:          types.SetNull(types.StringType),
+		UserGroupIDs:     types.SetNull(types.StringType),
+	}
+	plan := oldState
+	plan.AppIDs = types.SetUnknown(types.StringType)
+
+	if err := r.updateBlueprintRelationships(context.Background(), oldState, plan); err != nil {
+		t.Fatalf("updateBlueprintRelationships: %v", err)
+	}
 }
