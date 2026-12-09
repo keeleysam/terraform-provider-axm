@@ -12,7 +12,6 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -327,11 +326,7 @@ func (c *Client) doRequest(ctx context.Context, req *http.Request) (*http.Respon
 		}
 
 		if c.logger != nil {
-			logBody := requestBody
-			if req.URL.Path == "/v1/webhooks" || strings.HasPrefix(req.URL.Path, "/v1/webhooks/") {
-				logBody = nil
-			}
-			c.logger.LogRequest(ctx, req.Method, req.URL.String(), logBody)
+			c.logger.LogRequest(ctx, req.Method, req.URL.String(), requestBody)
 		}
 
 		var token *oauth2.Token

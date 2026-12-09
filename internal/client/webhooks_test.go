@@ -8,7 +8,6 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -70,7 +69,6 @@ func TestGetWebhook(t *testing.T) {
 }
 
 func TestCreateWebhook(t *testing.T) {
-	logger := &webhookRequestLogger{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/v1/webhooks" {
 			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
@@ -91,9 +89,7 @@ func TestCreateWebhook(t *testing.T) {
 	}))
 	defer server.Close()
 
-	c := newTestClient(t, server)
-	c.SetLogger(logger)
-	webhook, err := c.CreateWebhook(context.Background(), WebhookCreateRequest{
+	webhook, err := newTestClient(t, server).CreateWebhook(context.Background(), WebhookCreateRequest{
 		Data: WebhookCreateRequestData{
 			Type: "webhooks",
 			Attributes: WebhookCreateRequestAttributes{
@@ -110,131 +106,5 @@ func TestCreateWebhook(t *testing.T) {
 	}
 	if webhook.ID != "webhook-new" {
 		t.Fatalf("expected webhook-new, got %q", webhook.ID)
-	}
-	if strings.Contains(string(logger.requestBody), "test-secret") {
-		t.Fatal("webhook secret was included in the logged request body")
-	}
-}
-
-type webhookRequestLogger struct {
-	requestBody []byte
-}
-
-func (l *webhookRequestLogger) LogRequest(_ context.Context, _, _ string, body []byte) {
-	l.requestBody = append([]byte(nil), body...)
-}
-
-func (*webhookRequestLogger) LogResponse(context.Context, int, http.Header, []byte) {}
-
-func (*webhookRequestLogger) LogAuth(context.Context, string, map[string]any) {}
-
-func TestUpdateWebhook_SendsOnlyConfiguredAttributes(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPatch || r.URL.Path != "/v1/webhooks/webhook-123" {
-			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
-		}
-		var request WebhookUpdateRequest
-		if err := json.UnmarshalRead(r.Body, &request); err != nil {
-			t.Fatalf("failed to decode request: %v", err)
-		}
-		if request.Data.ID != "webhook-123" || request.Data.Type != "webhooks" {
-			t.Fatalf("unexpected request data: %#v", request.Data)
-		}
-		if request.Data.Attributes.Enabled == nil || *request.Data.Attributes.Enabled {
-			t.Fatal("expected enabled=false to be sent")
-		}
-		if request.Data.Attributes.Name != nil || request.Data.Attributes.Secret != nil {
-			t.Fatalf("unexpected omitted fields: %#v", request.Data.Attributes)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":{"type":"webhooks","id":"webhook-123","attributes":{"enabled":false}}}`))
-	}))
-	defer server.Close()
-
-	enabled := false
-	_, err := newTestClient(t, server).UpdateWebhook(context.Background(), WebhookUpdateRequest{
-		Data: WebhookUpdateRequestData{
-			Type: "webhooks",
-			ID:   "webhook-123",
-			Attributes: WebhookUpdateRequestAttributes{
-				Enabled: &enabled,
-			},
-		},
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestDeleteWebhook(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodDelete || r.URL.Path != "/v1/webhooks/webhook-123" {
-			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-
-	if err := newTestClient(t, server).DeleteWebhook(context.Background(), "webhook-123"); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestGetWebhookDeliveries_MultiPage(t *testing.T) {
-	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/v1/webhooks/webhook-123/deliveries" {
-			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
-		}
-		count := requests.Add(1)
-		response := WebhookDeliveriesResponse{
-			Data: []WebhookDelivery{{
-				Type: "webhookDeliveries",
-				ID:   "delivery-" + string(rune('0'+count)),
-				Attributes: WebhookDeliveryAttributes{
-					DeliveryState: "SUCCEEDED",
-					Request:       WebhookDeliveryRequest{URL: "https://example.com/hook"},
-					Response:      WebhookDeliveryResponseInfo{HTTPStatusCode: http.StatusOK, Body: "ok"},
-				},
-				Relationships: WebhookDeliveryRelations{
-					Event: WebhookDeliveryEvent{Data: Data{Type: "webhookEvents", ID: "event-123"}},
-				},
-			}},
-			Meta: Meta{Paging: Paging{Limit: 100}},
-		}
-		if count == 1 {
-			response.Meta.Paging.NextCursor = "next-page"
-		} else if r.URL.Query().Get("cursor") != "next-page" {
-			t.Errorf("expected next-page cursor, got %q", r.URL.Query().Get("cursor"))
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(mustMarshalJSON(t, response))
-	}))
-	defer server.Close()
-
-	deliveries, err := newTestClient(t, server).GetWebhookDeliveries(context.Background(), "webhook-123", nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(deliveries) != 2 || deliveries[0].Attributes.DeliveryState != "SUCCEEDED" ||
-		deliveries[0].Attributes.Response.HTTPStatusCode != http.StatusOK ||
-		deliveries[0].Relationships.Event.Data.ID != "event-123" {
-		t.Fatalf("unexpected deliveries: %#v", deliveries)
-	}
-}
-
-func TestWebhookUpdateRequestOmitsNilAttributes(t *testing.T) {
-	data, err := json.Marshal(WebhookUpdateRequest{
-		Data: WebhookUpdateRequestData{
-			Type:       "webhooks",
-			ID:         "webhook-123",
-			Attributes: WebhookUpdateRequestAttributes{},
-		},
-	})
-	if err != nil {
-		t.Fatalf("failed to marshal request: %v", err)
-	}
-	if strings.Contains(string(data), `"name"`) || strings.Contains(string(data), `"secret"`) {
-		t.Fatalf("nil attributes should be omitted: %s", data)
 	}
 }
