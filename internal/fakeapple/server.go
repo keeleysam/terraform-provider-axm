@@ -91,6 +91,9 @@ type Server struct {
 	webhooks          map[string]*webhook
 	webhookOrder      []string
 	webhookDeliveries map[string][]*webhookDelivery
+	webhookPings      map[string]int
+	redeliveries      []string
+	redeliveryOutcome RedeliveryOutcome
 
 	commandExecutions map[string]*commandExecution
 }
@@ -117,6 +120,8 @@ func New(t testing.TB) *Server {
 		webhooks:       map[string]*webhook{},
 
 		webhookDeliveries: map[string][]*webhookDelivery{},
+		webhookPings:      map[string]int{},
+		redeliveryOutcome: RedeliveryOutcome{DeliveryState: "SUCCEEDED", HTTPStatusCode: http.StatusOK, ResponseBody: "OK"},
 		commandExecutions: map[string]*commandExecution{},
 		activityOutcome:   "COMPLETED_WITH_SUCCESS",
 	}
@@ -152,6 +157,7 @@ func (s *Server) routeTable() []route {
 		s.configurationRoutes(),
 		s.webhookRoutes(),
 		s.webhookDeliveryRoutes(),
+		s.webhookActionRoutes(),
 		s.mdmCommandRoutes(),
 		s.emptyCollectionRoutes(),
 	)

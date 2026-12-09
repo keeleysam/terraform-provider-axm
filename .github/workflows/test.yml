@@ -82,7 +82,7 @@ jobs:
           TF_CLI_CONFIG_FILE: ${{ runner.temp }}/terraform.rc
         run: |
           failed=0
-          for dir in examples/resources/*/ examples/data-sources/*/; do
+          for dir in examples/resources/*/ examples/data-sources/*/ examples/actions/*/; do
             dir="${dir%/}"
             # Validate a scratch copy so the example itself needs no required_providers block. A resource's two import examples target the same resource, and Terraform allows one import block per resource, so import-by-identity.tf gets its own pass in place of import-by-string-id.tf.
             for pass in id identity; do

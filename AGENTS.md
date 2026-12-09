@@ -24,6 +24,7 @@ A Terraform provider for the Apple School & Business Manager API, built on
 - **`internal/client/`** — OAuth2 JWT client (access token held in memory only, nothing written to disk), rate-limit retry, all API calls
 - **`cmd/axm-token/`**: fetches one access token with the `AXM_*` key credentials and prints it for `AXM_ACCESS_TOKEN`; built with `go build ./cmd/axm-token`, not part of the release artifacts (keep it out of `.goreleaser.yml`)
 - **`internal/resources/`** — one package per resource type with standard files: `resource.go`, `crud.go`, `model_types.go`, `schema_types.go`, `data_source.go`, `list_resource.go` (and `_test.go` variants)
+- **`internal/actions/`**: one package per action (`action.go`, `action_test.go`), each implementing `action.ActionWithConfigure`; registered in `Actions()` in `internal/provider/provider.go`, examples in `examples/actions/<type>/action.tf`
 - **`internal/common/`** — shared helpers: `configure.go` (client extraction), `filters.go`, `scope.go`, `sets.go`, `timeouts.go`, `type_conversions.go`
 - **`tools/tools.go`** — generates docs (`tfplugindocs`) and copyright headers (`copywrite`)
 
@@ -53,7 +54,7 @@ For tests only (not user-facing): `AXM_API_BASE_URL` overrides the scope's API b
 - Acceptance tests require live API credentials (`AXM_*` env vars) and are **manual only** (`workflow_dispatch`). Never run `make testacc` without credentials.
 - Acceptance runs on Terraform `1.14.*` with `-count=1 -p=1` (no cache, serial).
 - Test fixtures and manual config live in `testing/` (gitignored).
-- Provider tests use `acctest.ProviderFactories`. Fake-backed tests start `fakeapple.New(t)`, call `acctest.UseFake(t, s)` and run with `resource.UnitTest`; live acceptance tests call `acctest.PreCheck(t)`. `internal/fakeapple` is an in-memory fake of the Apple API that reproduces live-verified behaviors; extend it in the same commit as each new endpoint.
+- Provider tests use `acctest.ProviderFactories`. Fake-backed tests start `fakeapple.New(t)`, call `acctest.UseFake(t, s)` and run with `resource.UnitTest`; live acceptance tests call `acctest.PreCheck(t)`. `internal/fakeapple` is an in-memory fake of the Apple API that reproduces live-verified behaviors; extend it in the same commit as each new endpoint. Action tests run the action through Terraform with `resource.UnitTest` and a `terraform_data` resource whose `action_trigger` fires it on create (terraform-plugin-testing has no `-invoke` step); `acctest.InvokeAction` covers `terraform apply -invoke` itself.
 
 ## Conventional commits & release
 

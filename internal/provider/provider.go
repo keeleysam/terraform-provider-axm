@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/action"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,6 +22,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/neilmartin83/terraform-provider-axm/internal/actions/webhook_ping"
+	"github.com/neilmartin83/terraform-provider-axm/internal/actions/webhook_redelivery"
 	"github.com/neilmartin83/terraform-provider-axm/internal/client"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/app"
 	"github.com/neilmartin83/terraform-provider-axm/internal/resources/apps"
@@ -76,6 +79,7 @@ const (
 // Ensure AxmProvider satisfies the provider.Provider interfaces.
 var _ provider.Provider = &AxmProvider{}
 var _ provider.ProviderWithListResources = &AxmProvider{}
+var _ provider.ProviderWithActions = &AxmProvider{}
 
 // AxmProvider defines the provider implementation.
 type AxmProvider struct {
@@ -284,6 +288,7 @@ func (p *AxmProvider) Configure(ctx context.Context, req provider.ConfigureReque
 	resp.DataSourceData = clientObj
 	resp.ResourceData = clientObj
 	resp.ListResourceData = clientObj
+	resp.ActionData = clientObj
 }
 
 func (p *AxmProvider) Resources(ctx context.Context) []func() resource.Resource {
@@ -337,6 +342,13 @@ func (p *AxmProvider) ListResources(ctx context.Context) []func() list.ListResou
 		configuration.NewConfigurationListResource,
 		mdm_server.NewMdmServerListResource,
 		webhook.NewWebhookListResource,
+	}
+}
+
+func (p *AxmProvider) Actions(ctx context.Context) []func() action.Action {
+	return []func() action.Action{
+		webhook_ping.NewWebhookPingAction,
+		webhook_redelivery.NewWebhookRedeliveryAction,
 	}
 }
 

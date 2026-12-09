@@ -882,3 +882,54 @@ func TestFakeWebhookLifecycle(t *testing.T) {
 		t.Fatal("webhook not marked deleted")
 	}
 }
+
+func TestFakeWebhookPingAndRedelivery(t *testing.T) {
+	s := fakeapple.New(t)
+	c := newClient(t, s)
+	ctx := context.Background()
+	hook := s.AddWebhook("hook", "https://example.com/hook", "ORG_DEVICE_ATTRIBUTE_CHANGED")
+	failed := s.AddWebhookDelivery(hook, fakeapple.WebhookDeliverySeed{
+		CreatedDateTime: "2026-11-10T08:00:00Z", DeliveryState: "FAILED", ErrorMessage: "connection refused",
+		EventType: "ORG_DEVICE_ATTRIBUTE_CHANGED", EventPayload: `{"serialNumber":"A"}`,
+	})
+
+	pingID, err := c.CreateWebhookPing(ctx, hook)
+	if err != nil || pingID == "" {
+		t.Fatalf("ping: id %q, err %v", pingID, err)
+	}
+	if got := s.WebhookPings(hook); got != 1 {
+		t.Errorf("expected one ping, got %d", got)
+	}
+	if _, err := c.CreateWebhookPing(ctx, "missing"); apiError(t, err).Code != "ENTITY_ERROR.RELATIONSHIP.INVALID" {
+		t.Errorf("unknown webhook: expected ENTITY_ERROR.RELATIONSHIP.INVALID, got %v", err)
+	}
+
+	d, err := c.CreateWebhookRedelivery(ctx, failed)
+	if err != nil {
+		t.Fatalf("redelivery: %v", err)
+	}
+	if d.ID == failed || d.Attributes.DeliveryState != "SUCCEEDED" || !d.Attributes.Redelivery || d.Attributes.Response.HTTPStatusCode != 200 || d.Attributes.Request.URL != "https://example.com/hook" {
+		t.Errorf("unexpected redelivery: %#v", d)
+	}
+
+	s.SetRedeliveryOutcome(fakeapple.RedeliveryOutcome{DeliveryState: "PENDING"})
+	pending, err := c.CreateWebhookRedelivery(ctx, failed)
+	if err != nil || pending.Attributes.DeliveryState != "PENDING" || pending.Attributes.SentDateTime != "" {
+		t.Errorf("pending redelivery: %#v, %v", pending, err)
+	}
+	if got := s.Redeliveries(); len(got) != 2 || got[0] != failed || got[1] != failed {
+		t.Errorf("expected two redeliveries of %s, got %v", failed, got)
+	}
+
+	deliveries, err := c.GetWebhookDeliveries(ctx, hook, url.Values{"include": {"event"}})
+	if err != nil || len(deliveries) != 3 {
+		t.Fatalf("expected the original and two redeliveries, got %d, %v", len(deliveries), err)
+	}
+	if deliveries[1].Relationships.Event.Data.ID != deliveries[0].Relationships.Event.Data.ID || deliveries[1].Event == nil || deliveries[1].Event.Attributes.Payload != `{"serialNumber":"A"}` {
+		t.Errorf("redelivery should resend the template's event: %#v", deliveries[1])
+	}
+
+	if _, err := c.CreateWebhookRedelivery(ctx, "missing"); apiError(t, err).Code != "ENTITY_ERROR.RELATIONSHIP.INVALID" {
+		t.Errorf("unknown delivery: expected ENTITY_ERROR.RELATIONSHIP.INVALID, got %v", err)
+	}
+}
