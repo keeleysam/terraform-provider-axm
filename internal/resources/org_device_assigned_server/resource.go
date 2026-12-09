@@ -56,27 +56,27 @@ func (r *OrgDeviceAssignedServerResource) Metadata(ctx context.Context, req reso
 
 func (r *OrgDeviceAssignedServerResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages which MDM server a device in Apple Business Manager is assigned to: the device's `assignedServer` relationship. Apple has no assignment object to create or delete, so the provider changes the relationship by submitting an organization device activity (`ASSIGN_DEVICES`, `UNASSIGN_DEVICES` or one of the MDM migration activities) and waits for it to finish. A failed or partly failed activity is an error, and state records what Apple then reports. Destroying the resource unassigns the device only if it is still on `mdm_server_id`; a device moved elsewhere outside Terraform is left where it is. Devices are never released from the organization.\n\nEach resource submits its own activity, so assigning very large fleets is better done outside Terraform, for example by the MDM or a reconciler.",
+		Description: "Manages which MDM server a device in Apple Business is assigned to: the device's `assignedServer` relationship. Apple has no assignment object to create or delete, so the provider changes the relationship by submitting an organization device activity (`ASSIGN_DEVICES`, `UNASSIGN_DEVICES` or one of the MDM migration activities) and waits for it to finish. A failed or partly failed activity is an error, and state records what Apple then reports. Devices are never released from the organization.\n\nThe assignment decides where Apple Business sends the device for Automated Device Enrollment. An enrolled device stays with its current MDM until it is erased and enrolls again, or is migrated (see `mdm_migration_deadline`). A device already on `mdm_server_id` when the resource is created is adopted without an activity. Destroying the resource unassigns the device only if it is still on `mdm_server_id` (adopted or not), and leaves it unassigned rather than restoring an earlier server; a device moved elsewhere outside Terraform is left where it is. A device unassigned outside Terraform drops out of state, and the next plan assigns it again. Do not also list the device in an `axm_blueprint`'s `org_device_ids`: that moves it to Apple's built-in device management server, and the two resources would keep moving it back.\n\nEach resource submits its own activity, so assigning very large fleets is better done outside Terraform, for example by the MDM or a reconciler.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The device's serial number.",
+				Description:   "The device's serial number, the same as `serial_number`.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"serial_number": schema.StringAttribute{
 				Required:      true,
-				Description:   "The device's serial number (its orgDevices ID). Changing it replaces the resource.",
+				Description:   "The device's serial number (its `orgDevices` ID). Changing it replaces the resource.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators:    []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"mdm_server_id": schema.StringAttribute{
 				Required:    true,
-				Description: "The ID of the MDM server the device is assigned to, for example `axm_mdm_server.example.id`. Changing it reassigns the device with one activity. A device on a different server in Apple Business Manager shows as drift.",
+				Description: "The ID of the MDM server the device is assigned to, for example `axm_mdm_server.example.id`. Changing it reassigns the device with one activity. A device on a different server in Apple Business shows as drift.",
 				Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"mdm_migration_deadline": schema.StringAttribute{
 				Optional:    true,
-				Description: "RFC 3339 deadline for migrating the device to `mdm_server_id` from the MDM server it is on now, at most 90 days ahead. A device on another server is assigned with `ASSIGN_DEVICES_WITH_MDM_MIGRATION_DEADLINE`, and Apple must report it as `isMdmMigrationCapable` or planning fails. Changing the deadline while the migration is in progress sends `UPDATE_MDM_MIGRATION_DEADLINE`. Removing it then sends `CANCEL_MDM_MIGRATION`, after which a device Apple reports on another server is assigned with `ASSIGN_DEVICES`; to abort a migration and keep the device on its old server, set `mdm_server_id` back to that server as well. Once `mdm_migration_status` is `SUCCESS` the configured deadline is kept and no longer compared with Apple's, so it causes no drift and changing it sends nothing. Without a deadline, a device on another server is simply reassigned with `ASSIGN_DEVICES`, which is Apple's behavior. A deadline in the past makes the device migrate as soon as it gets the request, and a deadline moved earlier is honored as well; in both cases the user cannot postpone the migration, and the plan warns about it.",
+				Description: "RFC 3339 deadline for migrating the device to `mdm_server_id` from the MDM server it is on now, at most 90 days ahead. A device on another server is assigned with `ASSIGN_DEVICES_WITH_MDM_MIGRATION_DEADLINE`, and Apple must report it as `isMdmMigrationCapable` or planning fails. Changing the deadline while the migration is in progress sends `UPDATE_MDM_MIGRATION_DEADLINE`. Removing it then sends `CANCEL_MDM_MIGRATION`, which Apple honors only before the device starts migrating, after which a device Apple reports on another server is assigned with `ASSIGN_DEVICES`; to abort a migration and keep the device on its old server, set `mdm_server_id` back to that server as well. Once `mdm_migration_status` is `SUCCESS` the configured deadline is kept and no longer compared with Apple's, so it causes no drift and changing it sends nothing. Without a deadline, a device on another server is simply reassigned with `ASSIGN_DEVICES`, which is Apple's behavior. A deadline in the past makes the device migrate as soon as it gets the request, and a deadline moved earlier is honored as well; in both cases the user cannot postpone the migration, and the plan warns about it. Migration needs iOS, iPadOS or macOS 26 or later, a device enrolled through Automated Device Enrollment (not Shared iPad or Return to Service), and a destination MDM that supports migration; see Apple's [Migrating managed devices](https://developer.apple.com/documentation/devicemanagement/migrating-managed-devices).",
 				Validators:  []validator.String{validMigrationDeadline()},
 			},
 			"mdm_migration_status": schema.StringAttribute{
@@ -84,10 +84,14 @@ func (r *OrgDeviceAssignedServerResource) Schema(ctx context.Context, req resour
 				Description: "The device's MDM migration status as Apple reports it: `REQUESTED`, `STARTED`, `SUCCESS` or `FAILED`, or null when no migration was requested.",
 			},
 			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
-				Create: true,
-				Read:   true,
-				Update: true,
-				Delete: true,
+				Create:            true,
+				Read:              true,
+				Update:            true,
+				Delete:            true,
+				CreateDescription: "How long to wait for the assignment activity to finish and Apple to report the device on `mdm_server_id`, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				ReadDescription:   "How long to wait for a read, including the device lookup when a deadline is planned, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				UpdateDescription: "How long to wait for the activities to finish and Apple to report the new server or deadline, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
+				DeleteDescription: "How long to wait for the unassign activity to finish, as a duration such as \"30s\" or \"2h45m\". Defaults to 10 minutes.",
 			}),
 		},
 	}
@@ -97,7 +101,7 @@ func (r *OrgDeviceAssignedServerResource) IdentitySchema(ctx context.Context, re
 	resp.IdentitySchema = identityschema.Schema{
 		Attributes: map[string]identityschema.Attribute{
 			"serial_number": identityschema.StringAttribute{
-				Description:       "The device's serial number.",
+				Description:       "The device's serial number, the same as `serial_number`.",
 				RequiredForImport: true,
 			},
 		},
@@ -113,9 +117,35 @@ func (r *OrgDeviceAssignedServerResource) Configure(ctx context.Context, req res
 	r.client = c
 }
 
-// ImportState imports by serial number, given as the import ID or as the identity's serial_number.
+// ImportState imports by serial number, given as the import ID or as the identity's serial_number, and records the server the device is on now as the one Terraform manages, so destroy unassigns it from there only.
 func (r *OrgDeviceAssignedServerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("serial_number"), path.Root("serial_number"), req, resp)
+	if resp.Diagnostics.HasError() || r.client == nil {
+		return
+	}
+	serial := req.ID
+	if serial == "" && req.Identity != nil {
+		var identity assignedServerIdentityModel
+		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		serial = identity.SerialNumber.ValueString()
+	}
+	if serial == "" {
+		return
+	}
+
+	readCtx, cancel := context.WithTimeout(ctx, common.DefaultReadTimeout)
+	defer cancel()
+	facts, found, err := r.readDevice(readCtx, serial)
+	if err != nil {
+		resp.Diagnostics.AddError("Failed to read device for import", fmt.Sprintf("Reading device %q failed: %v", serial, err))
+		return
+	}
+	if found && facts.serverID != "" {
+		resp.Diagnostics.Append(setManagedServer(ctx, resp.Private, facts.serverID)...)
+	}
 }
 
 /*

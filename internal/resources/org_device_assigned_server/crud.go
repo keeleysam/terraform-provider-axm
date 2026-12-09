@@ -96,13 +96,23 @@ func (r *OrgDeviceAssignedServerResource) Create(ctx context.Context, req resour
 	resp.Diagnostics.Append(setManagedServer(ctx, resp.Private, plan.MdmServerID.ValueString())...)
 }
 
-// Read records the server Apple reports and the device's migration status. A device that is unassigned, or no longer in the organization, is removed from state. The identity is set even then, because the framework requires one after an import by ID, and Terraform then reports the import of a missing object.
+/*
+Read records the server Apple reports and the device's migration status. A device that is unassigned, or no longer in the organization, is removed from state. The identity is set even then, because the framework requires one after an import by ID, and Terraform then reports the import of a missing object.
+
+Undecodable private state is an error and is left as it is. When private state has no managed server (state written without it, for example by hand), Terraform's last known assignment, the prior mdm_server_id, is recorded as managed; Apple's current server is recorded only on the first read after an import, when there is no prior mdm_server_id (ImportState normally records it already).
+*/
 func (r *OrgDeviceAssignedServerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state assignedServerModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	managed, diags := getManagedServer(ctx, req.Private)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	priorServer := state.MdmServerID.ValueString()
 	readCtx, cancel, diags := common.ResolveReadTimeout(ctx, state.Timeouts, common.DefaultReadTimeout)
 	resp.Diagnostics.Append(diags...)
 	defer cancel()
@@ -127,10 +137,12 @@ func (r *OrgDeviceAssignedServerResource) Read(ctx context.Context, req resource
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	resp.Diagnostics.Append(setIdentity(ctx, resp.Identity, state.SerialNumber)...)
 
-	managed, diags := getManagedServer(ctx, req.Private)
-	resp.Diagnostics.Append(diags...)
 	if managed == "" {
-		resp.Diagnostics.Append(setManagedServer(ctx, resp.Private, facts.serverID)...)
+		adopt := priorServer
+		if adopt == "" {
+			adopt = facts.serverID
+		}
+		resp.Diagnostics.Append(setManagedServer(ctx, resp.Private, adopt)...)
 	}
 }
 
@@ -162,7 +174,7 @@ func (r *OrgDeviceAssignedServerResource) Update(ctx context.Context, req resour
 	}
 }
 
-// Delete unassigns the device only if Apple still reports it on the server Terraform assigned it to. A device that is unassigned, gone, or moved elsewhere is just forgotten.
+// Delete unassigns the device only if Apple still reports it on the server Terraform assigned it to (private state, else mdm_server_id). A device that is unassigned, gone, or moved elsewhere is just forgotten, and undecodable private state is an error with nothing sent.
 func (r *OrgDeviceAssignedServerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state assignedServerModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -177,6 +189,9 @@ func (r *OrgDeviceAssignedServerResource) Delete(ctx context.Context, req resour
 
 	managed, diags := getManagedServer(ctx, req.Private)
 	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	if managed == "" {
 		managed = state.MdmServerID.ValueString()
 	}
