@@ -98,8 +98,8 @@ func TestProviderResources(t *testing.T) {
 	ctx := context.Background()
 	resources := p.Resources(ctx)
 
-	if len(resources) != 6 {
-		t.Fatalf("expected 6 resources, got %d", len(resources))
+	if len(resources) != 5 {
+		t.Fatalf("expected 5 resources, got %d", len(resources))
 	}
 
 	var got []string
@@ -113,7 +113,6 @@ func TestProviderResources(t *testing.T) {
 	expected := []string{
 		"axm_blueprint",
 		"axm_configuration",
-		"axm_default_device_assignment",
 		"axm_mdm_server",
 		"axm_org_device_assigned_server",
 		"axm_webhook",

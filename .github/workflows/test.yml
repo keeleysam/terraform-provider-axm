@@ -53,8 +53,6 @@ jobs:
   validate-examples:
     name: Validate Examples
     needs: build
-    # Remove continue-on-error once the known-failing example (axm_default_device_assignment) is fixed or removed in the 2.0 rework.
-    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
