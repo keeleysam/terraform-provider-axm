@@ -1,0 +1,39 @@
+---
+page_title: "axm Provider"
+description: |-
+  Manage Apple Business and Apple School Manager MDM servers, device assignments, blueprints, configurations and webhooks, read organization and device data, and run device actions through the Apple School Manager and Apple Business API.
+---
+
+# axm Provider
+
+{{ .Description | trimspace }}
+
+## Requirements
+
+- Terraform 1.14 or later.
+- An API account created in Apple Business or Apple School Manager, with its client ID, key ID and private key.
+- `scope = "business.api"` (an Apple Business account) for most resources, all actions and many data sources. Each page that needs it says so.
+
+## Guides
+
+- [Authentication and Configuration](guides/authentication): creating the API account, passing credentials without writing them to disk, choosing the scope, Apple's token rate limit, the role the account needs and troubleshooting.
+- [Using Actions](guides/actions): device commands, device release and the webhook actions, and how to keep destructive ones from running by accident.
+- [axm Provider Version 2.0 Upgrade Guide](guides/upgrade-to-2.0): moving a 1.x configuration and its state to 2.0, step by step.
+
+## Example Usage
+
+{{ tffile "examples/provider/provider.tf" }}
+
+The credentials can also be set in the provider block, for example from a key file kept outside the repository:
+
+```terraform
+provider "axm" {
+  client_id   = "BUSINESSAPI.abcdef12-3456-4789-abcd-ef1234567890"
+  key_id      = "98765432-dcba-4321-9876-543210fedcba"
+  private_key = file(pathexpand("~/.config/axm/private_key.pem"))
+}
+```
+
+Either `access_token` or all of `client_id`, `key_id` and `private_key` must be set, in the provider block or in the matching `AXM_*` environment variables.
+
+{{ .SchemaMarkdown | trimspace }}

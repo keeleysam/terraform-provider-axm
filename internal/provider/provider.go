@@ -130,37 +130,37 @@ func (p *AxmProvider) Schema(ctx context.Context, req provider.SchemaRequest, re
 			"> See https://github.com/macadmins/terraform-provider-axm for details.",
 		Attributes: map[string]schema.Attribute{
 			"team_id": schema.StringAttribute{
-				Optional:    true,
-				Description: "Team ID for Apple Business and School Manager authentication. If not specified, client_id will be used. Can also be set via the AXM_TEAM_ID environment variable.",
+				Optional:            true,
+				MarkdownDescription: "Team ID for the client assertion. Defaults to `client_id`, which is what Apple expects. Can also be set with the `AXM_TEAM_ID` environment variable.",
 			},
 			"client_id": schema.StringAttribute{
-				Optional:    true,
-				Description: "Client ID for Apple Business and School Manager authentication. Can also be set via the AXM_CLIENT_ID environment variable.",
+				Optional:            true,
+				MarkdownDescription: "The API account's client ID, such as `BUSINESSAPI.abcdef12-...`. Required unless `access_token` is set. Can also be set with the `AXM_CLIENT_ID` environment variable.",
 			},
 			"key_id": schema.StringAttribute{
-				Optional:    true,
-				Description: "Key ID for the private key. Can also be set via the AXM_KEY_ID environment variable.",
+				Optional:            true,
+				MarkdownDescription: "The ID of the API account's key. Required unless `access_token` is set. Can also be set with the `AXM_KEY_ID` environment variable.",
 			},
 			"private_key": schema.StringAttribute{
-				Optional:    true,
-				Sensitive:   true,
-				Description: "Contents of the private key downloaded from Apple Business or School Manager. Can also be set via the AXM_PRIVATE_KEY environment variable.",
+				Optional:            true,
+				Sensitive:           true,
+				MarkdownDescription: "The contents (not the path) of the API account's private key file (`.pem`), downloaded from Apple Business or Apple School Manager. Required unless `access_token` is set. Can also be set with the `AXM_PRIVATE_KEY` environment variable.",
 			},
 			"scope": schema.StringAttribute{
-				Optional:    true,
-				Description: "API scope to use. Valid values are 'business.api' or 'school.api'. Can also be set via the AXM_SCOPE environment variable.",
+				Optional:            true,
+				MarkdownDescription: "The API scope: `business.api` (the default) for Apple Business or `school.api` for Apple School Manager. Many resources, data sources and all actions need `business.api`. Can also be set with the `AXM_SCOPE` environment variable.",
 				Validators: []validator.String{
 					stringvalidator.OneOf("business.api", "school.api"),
 				},
 			},
 			"access_token": schema.StringAttribute{
-				Optional:    true,
-				Sensitive:   true,
-				Description: "An access token fetched earlier for the same API account, used instead of requesting a new one. Apple's token endpoint throttles an API account for 45 minutes or more after about 20 token requests in 5 minutes, and every provider process requests its own token, so supplying one token to a whole run avoids that. When set, client_id, key_id and private_key are optional; if they are also set and Apple rejects the token (tokens last one hour), the provider fetches its own token once. The `axm-token` command in the provider's source repository (`go run ./cmd/axm-token`) prints one. Can also be set via the AXM_ACCESS_TOKEN environment variable.",
+				Optional:            true,
+				Sensitive:           true,
+				MarkdownDescription: "An access token fetched earlier for the same API account, used instead of requesting a new one. Apple's token endpoint throttles an API account for more than an hour (in testing, between 73 minutes and about 3.5 hours) after about 20 token requests in about 5 minutes, and every provider process requests its own token, so supplying one token to a whole run avoids that. When set, `client_id`, `key_id` and `private_key` are optional; if they are also set and Apple rejects the token (tokens last one hour), the provider fetches its own token once. See the authentication guide for the `axm-token` command that prints one. Can also be set with the `AXM_ACCESS_TOKEN` environment variable.",
 			},
 			"max_requests_per_second": schema.Float64Attribute{
-				Optional:    true,
-				Description: "Maximum number of API requests per second the provider sends, shared across all of Terraform's parallel operations. Apple does not document its limits, so the default of 10 is conservative. Rate limited responses (HTTP 429) are retried with backoff, as are transient server errors on requests that are safe to repeat. Can also be set via the AXM_MAX_REQUESTS_PER_SECOND environment variable.",
+				Optional:            true,
+				MarkdownDescription: "Maximum number of API requests per second the provider sends, shared across all of Terraform's parallel operations. Defaults to 10. Apple does not document its limits. Rate limited responses (HTTP 429) are retried with backoff, as are transient server errors on requests that are safe to repeat. Can also be set with the `AXM_MAX_REQUESTS_PER_SECOND` environment variable.",
 			},
 		},
 	}
