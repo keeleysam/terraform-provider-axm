@@ -12,7 +12,14 @@ import (
 )
 
 func TestRequireBusinessScope(t *testing.T) {
-	businessClient, err := client.NewClient("https://example.com", "team", "client", "key", "business.api", "key")
+	businessClient, err := client.New(client.ClientOptions{
+		BaseURL:    "https://example.com",
+		TeamID:     "team",
+		ClientID:   "client",
+		KeyID:      "key",
+		Scope:      "business.api",
+		PrivateKey: "key",
+	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -22,7 +29,14 @@ func TestRequireBusinessScope(t *testing.T) {
 		t.Fatal("expected business scope to be accepted")
 	}
 
-	schoolClient, err := client.NewClient("https://example.com", "team", "client", "key", "school.api", "key")
+	schoolClient, err := client.New(client.ClientOptions{
+		BaseURL:    "https://example.com",
+		TeamID:     "team",
+		ClientID:   "client",
+		KeyID:      "key",
+		Scope:      "school.api",
+		PrivateKey: "key",
+	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

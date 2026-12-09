@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -10,34 +11,26 @@ import (
 )
 
 func main() {
-	c, err := client.NewClient(
-		envOrDefault("AXM_BASE_URL", "https://api-business.apple.com"),
-		requireEnv("AXM_TEAM_ID"),
-		requireEnv("AXM_CLIENT_ID"),
-		requireEnv("AXM_KEY_ID"),
-		envOrDefault("AXM_SCOPE", "business.api"),
-		requireEnv("AXM_PRIVATE_KEY"),
-	)
+	c, err := client.New(client.ClientOptions{
+		BaseURL:    envOrDefault("AXM_BASE_URL", "https://api-business.apple.com"),
+		TeamID:     requireEnv("AXM_TEAM_ID"),
+		ClientID:   requireEnv("AXM_CLIENT_ID"),
+		KeyID:      requireEnv("AXM_KEY_ID"),
+		Scope:      envOrDefault("AXM_SCOPE", "business.api"),
+		PrivateKey: requireEnv("AXM_PRIVATE_KEY"),
+	})
 	if err != nil {
 		log.Fatalf("Failed to create client: %v", err)
 	}
 
-	assertion, assertionExpiry, token, err := c.TestAuth()
+	tokenType, expiry, err := c.TestAuth(context.Background())
 	if err != nil {
 		log.Fatalf("Authentication failed: %v", err)
 	}
 
-	fmt.Println("=== JWT Client Assertion ===")
-	fmt.Printf("%s\n\n", assertion)
-	fmt.Printf("Assertion Expires At: %s\n", assertionExpiry.Format(time.RFC3339))
-	fmt.Printf("Time Until Assertion Expiry: %s\n\n", time.Until(assertionExpiry).Round(time.Second))
-
-	fmt.Println("=== OAuth Token ===")
-	fmt.Printf("Access Token: %s\n", token.AccessToken)
-	fmt.Printf("Token Type: %s\n", token.TokenType)
-	fmt.Printf("Expires At: %s\n", token.Expiry.Format(time.RFC3339))
-	fmt.Printf("Time Until Token Expiry: %s\n", time.Until(token.Expiry).Round(time.Second))
-	fmt.Printf("Token Valid: %v\n", token.Valid())
+	fmt.Println("auth OK")
+	fmt.Printf("Token Type: %s\n", tokenType)
+	fmt.Printf("Expires At: %s\n", expiry.Format(time.RFC3339))
 }
 
 func requireEnv(key string) string {

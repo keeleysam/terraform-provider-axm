@@ -4,6 +4,7 @@
 package client
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -104,33 +105,6 @@ func TestCreateClientAssertion_InvalidKey(t *testing.T) {
 	}
 }
 
-func TestCreateOrGetAssertion_CachesAssertion(t *testing.T) {
-	pemKey := generateTestP8Key(t)
-	ts := &appleTokenSource{
-		config: &ClientConfig{
-			TeamID:     "TEAM123",
-			ClientID:   "CLIENT456",
-			KeyID:      "KEY789",
-			PrivateKey: pemKey,
-			Scope:      "business.api",
-		},
-	}
-
-	first, err := ts.createOrGetAssertion()
-	if err != nil {
-		t.Fatalf("first call error: %v", err)
-	}
-
-	second, err := ts.createOrGetAssertion()
-	if err != nil {
-		t.Fatalf("second call error: %v", err)
-	}
-
-	if first != second {
-		t.Error("expected cached assertion to be reused, but got different values")
-	}
-}
-
 func TestTokenSource_Token_Success(t *testing.T) {
 	pemKey := generateTestP8Key(t)
 
@@ -148,35 +122,15 @@ func TestTokenSource_Token_Success(t *testing.T) {
 	}))
 	defer tokenServer.Close()
 
-	ts := &appleTokenSource{
-		config: &ClientConfig{
-			TeamID:     "TEAM123",
-			ClientID:   "CLIENT456",
-			KeyID:      "KEY789",
-			PrivateKey: pemKey,
-			Scope:      "business.api",
-		},
-		tokenClient: tokenServer.Client(),
-	}
+	ts := newTokenSource(&ClientConfig{
+		TeamID:     "TEAM123",
+		ClientID:   "CLIENT456",
+		KeyID:      "KEY789",
+		PrivateKey: pemKey,
+		Scope:      "business.api",
+	}, tokenServer.URL, tokenServer.Client())
 
-	origURL := defaultTokenURL
-	defer func() {
-		if defaultTokenURL != origURL {
-			t.Log("note: defaultTokenURL was not restored")
-		}
-	}()
-
-	req, _ := http.NewRequest(http.MethodPost, tokenServer.URL, nil)
-	_ = req
-
-	ts.tokenClient = &http.Client{
-		Transport: &rewriteTransport{
-			base:    http.DefaultTransport,
-			rewrite: tokenServer.URL,
-		},
-	}
-
-	token, err := ts.Token()
+	token, err := ts.Token(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -191,17 +145,6 @@ func TestTokenSource_Token_Success(t *testing.T) {
 	}
 }
 
-type rewriteTransport struct {
-	base    http.RoundTripper
-	rewrite string
-}
-
-func (t *rewriteTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	req.URL.Scheme = "http"
-	req.URL.Host = strings.TrimPrefix(t.rewrite, "http://")
-	return t.base.RoundTrip(req)
-}
-
 func TestTokenSource_Token_AuthError(t *testing.T) {
 	pemKey := generateTestP8Key(t)
 
@@ -212,23 +155,15 @@ func TestTokenSource_Token_AuthError(t *testing.T) {
 	}))
 	defer tokenServer.Close()
 
-	ts := &appleTokenSource{
-		config: &ClientConfig{
-			TeamID:     "TEAM123",
-			ClientID:   "CLIENT456",
-			KeyID:      "KEY789",
-			PrivateKey: pemKey,
-			Scope:      "business.api",
-		},
-		tokenClient: &http.Client{
-			Transport: &rewriteTransport{
-				base:    http.DefaultTransport,
-				rewrite: tokenServer.URL,
-			},
-		},
-	}
+	ts := newTokenSource(&ClientConfig{
+		TeamID:     "TEAM123",
+		ClientID:   "CLIENT456",
+		KeyID:      "KEY789",
+		PrivateKey: pemKey,
+		Scope:      "business.api",
+	}, tokenServer.URL, tokenServer.Client())
 
-	_, err := ts.Token()
+	_, err := ts.Token(context.Background())
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}

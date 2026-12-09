@@ -140,14 +140,14 @@ func TestAccWebhookResource_liveCRUD(t *testing.T) {
 	if teamID == "" {
 		teamID = os.Getenv("AXM_CLIENT_ID")
 	}
-	c, err := client.NewClient(
-		"https://api-business.apple.com",
-		teamID,
-		os.Getenv("AXM_CLIENT_ID"),
-		os.Getenv("AXM_KEY_ID"),
-		os.Getenv("AXM_SCOPE"),
-		os.Getenv("AXM_PRIVATE_KEY"),
-	)
+	c, err := client.New(client.ClientOptions{
+		BaseURL:    "https://api-business.apple.com",
+		TeamID:     teamID,
+		ClientID:   os.Getenv("AXM_CLIENT_ID"),
+		KeyID:      os.Getenv("AXM_KEY_ID"),
+		Scope:      os.Getenv("AXM_SCOPE"),
+		PrivateKey: os.Getenv("AXM_PRIVATE_KEY"),
+	})
 	if err != nil {
 		t.Fatalf("failed to initialize Apple API client: %v", err)
 	}

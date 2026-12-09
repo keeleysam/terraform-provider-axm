@@ -55,6 +55,11 @@ const (
 	envKeyID      = "AXM_KEY_ID"
 	envPrivateKey = "AXM_PRIVATE_KEY"
 	envScope      = "AXM_SCOPE"
+
+	// AXM_API_BASE_URL replaces the base URL chosen from the scope and AXM_TOKEN_URL replaces Apple's OAuth token endpoint, so tests can point the provider at a local fake of the Apple API.
+	// Both are for tests and contributors only and are not documented for users.
+	envAPIBaseURL = "AXM_API_BASE_URL"
+	envTokenURL   = "AXM_TOKEN_URL"
 )
 
 // Ensure AxmProvider satisfies the provider.Provider interfaces.
@@ -207,14 +212,19 @@ func (p *AxmProvider) Configure(ctx context.Context, req provider.ConfigureReque
 		teamID = clientID
 	}
 
-	clientObj, err := client.NewClient(
-		baseURL,
-		teamID,
-		clientID,
-		keyID,
-		scope,
-		privateKey,
-	)
+	if v := getenv(envAPIBaseURL); v != "" {
+		baseURL = v
+	}
+
+	clientObj, err := client.New(client.ClientOptions{
+		BaseURL:    baseURL,
+		TokenURL:   getenv(envTokenURL),
+		TeamID:     teamID,
+		ClientID:   clientID,
+		KeyID:      keyID,
+		Scope:      scope,
+		PrivateKey: privateKey,
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("AXM Client Init Failed", err.Error())
 		return

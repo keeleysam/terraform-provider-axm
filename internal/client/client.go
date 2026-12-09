@@ -14,8 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"golang.org/x/oauth2"
 )
 
 const (
@@ -36,7 +34,6 @@ type Logger interface {
 type Client struct {
 	httpClient  *http.Client
 	tokenSource *appleTokenSource
-	oauthTS     oauth2.TokenSource
 	baseURL     string
 	scope       string
 	logger      Logger
@@ -119,32 +116,47 @@ type Data struct {
 	Type string `json:"type"`
 }
 
-// NewClient creates a new Client instance with the provided configuration.
-func NewClient(baseURL, teamID, clientID, keyID, scope, p8Key string) (*Client, error) {
+// ClientOptions configures a Client. BaseURL, TeamID, ClientID, KeyID, Scope and PrivateKey are required; TokenURL defaults to Apple's token endpoint and HTTPClient to a client with a 30 second timeout.
+type ClientOptions struct {
+	BaseURL           string
+	TokenURL          string
+	TeamID            string
+	ClientID          string
+	KeyID             string
+	Scope             string
+	PrivateKey        string
+	RequestsPerSecond float64
+	HTTPClient        *http.Client
+}
+
+// New creates a Client from opts. Access tokens are fetched lazily on the first request and kept in memory only.
+func New(opts ClientOptions) (*Client, error) {
 	config := &ClientConfig{
-		TeamID:     teamID,
-		ClientID:   clientID,
-		KeyID:      keyID,
-		Scope:      scope,
-		PrivateKey: []byte(p8Key),
+		TeamID:     opts.TeamID,
+		ClientID:   opts.ClientID,
+		KeyID:      opts.KeyID,
+		Scope:      opts.Scope,
+		PrivateKey: []byte(opts.PrivateKey),
 	}
 
 	if err := validateConfig(config); err != nil {
 		return nil, fmt.Errorf("invalid config: %w", err)
 	}
 
-	ts := newTokenSource(config)
-	initialToken := ts.loadCachedOAuthToken()
-	reusableTS := oauth2.ReuseTokenSource(initialToken, ts)
+	tokenURL := opts.TokenURL
+	if tokenURL == "" {
+		tokenURL = defaultTokenURL
+	}
+	hc := opts.HTTPClient
+	if hc == nil {
+		hc = &http.Client{Timeout: 30 * time.Second}
+	}
 
-	hc := oauth2.NewClient(context.Background(), reusableTS)
-	hc.Timeout = 30 * time.Second
 	return &Client{
 		httpClient:  hc,
-		tokenSource: ts,
-		oauthTS:     reusableTS,
-		baseURL:     baseURL,
-		scope:       scope,
+		tokenSource: newTokenSource(config, tokenURL, hc),
+		baseURL:     opts.BaseURL,
+		scope:       opts.Scope,
 	}, nil
 }
 
@@ -166,18 +178,16 @@ func (c *Client) IsBusinessScope() bool {
 	return c.scope == "business.api"
 }
 
-// TestAuth forces authentication and returns the JWT client assertion, its expiry, and the OAuth token.
-func (c *Client) TestAuth() (assertion string, assertionExpiry time.Time, token *oauth2.Token, err error) {
-	assertion, err = c.tokenSource.createOrGetAssertion()
-	if err != nil {
-		return "", time.Time{}, nil, fmt.Errorf("assertion failed: %w", err)
+// TestAuth forces authentication and returns the access token's type and expiry. The token itself is never returned.
+func (c *Client) TestAuth(ctx context.Context) (tokenType string, expiry time.Time, err error) {
+	if c.tokenSource == nil {
+		return "", time.Time{}, errors.New("client has no credentials configured")
 	}
-	assertionExpiry = c.tokenSource.assertionExpiry
-	token, err = c.oauthTS.Token()
+	token, err := c.tokenSource.Token(ctx)
 	if err != nil {
-		return assertion, assertionExpiry, nil, fmt.Errorf("token failed: %w", err)
+		return "", time.Time{}, fmt.Errorf("token failed: %w", err)
 	}
-	return assertion, assertionExpiry, token, nil
+	return token.TokenType, token.Expiry, nil
 }
 
 // handleErrorResponse processes error responses from the API.
@@ -246,6 +256,14 @@ func (c *Client) doRequest(ctx context.Context, req *http.Request) (*http.Respon
 				logBody = nil
 			}
 			c.logger.LogRequest(ctx, req.Method, req.URL.String(), logBody)
+		}
+
+		if c.tokenSource != nil {
+			token, err := c.tokenSource.Token(req.Context())
+			if err != nil {
+				return nil, fmt.Errorf("authentication failed: %w", err)
+			}
+			req.Header.Set("Authorization", "Bearer "+token.AccessToken)
 		}
 
 		resp, err := c.httpClient.Do(req)

@@ -133,7 +133,14 @@ func TestGetOrganizationalUnits_Live(t *testing.T) {
 		t.Skip("AXM_CLIENT_ID, AXM_KEY_ID, and AXM_PRIVATE_KEY must be set for live tests")
 	}
 
-	c, err := NewClient("https://api-business.apple.com", clientID, clientID, keyID, scope, privateKey)
+	c, err := New(ClientOptions{
+		BaseURL:    "https://api-business.apple.com",
+		TeamID:     clientID,
+		ClientID:   clientID,
+		KeyID:      keyID,
+		Scope:      scope,
+		PrivateKey: privateKey,
+	})
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}

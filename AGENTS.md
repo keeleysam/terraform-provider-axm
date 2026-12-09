@@ -21,7 +21,7 @@ A Terraform provider for the Apple School & Business Manager API, built on
 
 - **`main.go`** — entrypoint; runs `providerserver.Serve` at `registry.terraform.io/neilmartin83/axm`
 - **`internal/provider/`** — provider schema, env-var config, registers all resources/data sources/list resources
-- **`internal/client/`** — OAuth2 JWT client, token caching (disk: `$TMPDIR/.axm/cache/`), rate-limit retry, all API calls
+- **`internal/client/`** — OAuth2 JWT client (access token held in memory only, nothing written to disk), rate-limit retry, all API calls
 - **`internal/resources/`** — one package per resource type with standard files: `resource.go`, `crud.go`, `model_types.go`, `schema_types.go`, `data_source.go`, `list_resource.go` (and `_test.go` variants)
 - **`internal/common/`** — shared helpers: `configure.go` (client extraction), `filters.go`, `scope.go`, `sets.go`, `timeouts.go`, `type_conversions.go`
 - **`tools/tools.go`** — generates docs (`tfplugindocs`) and copyright headers (`copywrite`)
@@ -31,6 +31,8 @@ A Terraform provider for the Apple School & Business Manager API, built on
 Configurable via provider block attributes or env vars:
 `AXM_TEAM_ID`, `AXM_CLIENT_ID`, `AXM_KEY_ID`, `AXM_PRIVATE_KEY`, `AXM_SCOPE`
 (`scope` defaults to `business.api`; valid: `business.api`, `school.api`)
+
+For tests only (not user-facing): `AXM_API_BASE_URL` overrides the scope's API base URL and `AXM_TOKEN_URL` overrides Apple's OAuth token endpoint, so the provider can run against a local fake.
 
 ## API rate limits & retry
 

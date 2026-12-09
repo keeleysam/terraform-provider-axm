@@ -139,14 +139,14 @@ func testAccNewClient(t *testing.T) *client.Client {
 	if teamID == "" {
 		teamID = os.Getenv("AXM_CLIENT_ID")
 	}
-	c, err := client.NewClient(
-		testAccBaseURL(),
-		teamID,
-		os.Getenv("AXM_CLIENT_ID"),
-		os.Getenv("AXM_KEY_ID"),
-		os.Getenv("AXM_SCOPE"),
-		os.Getenv("AXM_PRIVATE_KEY"),
-	)
+	c, err := client.New(client.ClientOptions{
+		BaseURL:    testAccBaseURL(),
+		TeamID:     teamID,
+		ClientID:   os.Getenv("AXM_CLIENT_ID"),
+		KeyID:      os.Getenv("AXM_KEY_ID"),
+		Scope:      os.Getenv("AXM_SCOPE"),
+		PrivateKey: os.Getenv("AXM_PRIVATE_KEY"),
+	})
 	if err != nil {
 		t.Fatalf("failed to create API client: %v", err)
 	}

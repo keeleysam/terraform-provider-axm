@@ -82,14 +82,14 @@ func testAccNewAPIClient() (*client.Client, error) {
 	if teamID == "" {
 		teamID = os.Getenv("AXM_CLIENT_ID")
 	}
-	return client.NewClient(
-		testAccBaseURL(),
-		teamID,
-		os.Getenv("AXM_CLIENT_ID"),
-		os.Getenv("AXM_KEY_ID"),
-		os.Getenv("AXM_SCOPE"),
-		os.Getenv("AXM_PRIVATE_KEY"),
-	)
+	return client.New(client.ClientOptions{
+		BaseURL:    testAccBaseURL(),
+		TeamID:     teamID,
+		ClientID:   os.Getenv("AXM_CLIENT_ID"),
+		KeyID:      os.Getenv("AXM_KEY_ID"),
+		Scope:      os.Getenv("AXM_SCOPE"),
+		PrivateKey: os.Getenv("AXM_PRIVATE_KEY"),
+	})
 }
 
 // testAccNewClient creates a real API client for pre-test queries.

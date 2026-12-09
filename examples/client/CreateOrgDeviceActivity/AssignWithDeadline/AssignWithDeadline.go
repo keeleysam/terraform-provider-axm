@@ -11,14 +11,14 @@ import (
 )
 
 func main() {
-	c, err := client.NewClient(
-		envOrDefault("AXM_BASE_URL", "https://api-business.apple.com"),
-		requireEnv("AXM_TEAM_ID"),
-		requireEnv("AXM_CLIENT_ID"),
-		requireEnv("AXM_KEY_ID"),
-		envOrDefault("AXM_SCOPE", "business.api"),
-		requireEnv("AXM_PRIVATE_KEY"),
-	)
+	c, err := client.New(client.ClientOptions{
+		BaseURL:    envOrDefault("AXM_BASE_URL", "https://api-business.apple.com"),
+		TeamID:     requireEnv("AXM_TEAM_ID"),
+		ClientID:   requireEnv("AXM_CLIENT_ID"),
+		KeyID:      requireEnv("AXM_KEY_ID"),
+		Scope:      envOrDefault("AXM_SCOPE", "business.api"),
+		PrivateKey: requireEnv("AXM_PRIVATE_KEY"),
+	})
 	if err != nil {
 		log.Fatalf("Failed to initialize client: %v", err)
 	}
