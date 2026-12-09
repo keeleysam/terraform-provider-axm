@@ -166,9 +166,12 @@ func New(opts ClientOptions) (*Client, error) {
 		rps = defaultRequestsPerSecond
 	}
 
+	tokenSource := newTokenSource(config, tokenURL, hc)
+	tokenSource.backoffBase = opts.backoffBase
+
 	return &Client{
 		httpClient:  hc,
-		tokenSource: newTokenSource(config, tokenURL, hc),
+		tokenSource: tokenSource,
 		baseURL:     opts.BaseURL,
 		scope:       opts.Scope,
 		limiter:     newRateLimiter(rps),
@@ -239,7 +242,11 @@ func shouldRetry(method string, status int) bool {
 
 // backoff returns the delay before retry number attempt (1-based): backoffBase doubling up to maxBackoff, with ±20% jitter.
 func (c *Client) backoff(attempt int) time.Duration {
-	base := c.backoffBase
+	return backoffDelay(c.backoffBase, attempt)
+}
+
+// backoffDelay is backoff for an explicit base, which falls back to initialBackoff when not positive. The token source shares it so token and API retries back off the same way.
+func backoffDelay(base time.Duration, attempt int) time.Duration {
 	if base <= 0 {
 		base = initialBackoff
 	}
@@ -253,15 +260,22 @@ func (c *Client) backoff(attempt int) time.Duration {
 
 // retryDelay picks the wait before retrying resp. A parseable Retry-After on a 429 is honored as long as it ends before ctx's deadline, otherwise errRetryAfterPastDeadline is returned; everything else uses backoff.
 func (c *Client) retryDelay(ctx context.Context, resp *http.Response, attempt int) (time.Duration, error) {
+	retryAfter := ""
 	if resp.StatusCode == http.StatusTooManyRequests {
-		if d, err := parseRetryAfter(resp.Header.Get("Retry-After")); err == nil {
-			if deadline, ok := ctx.Deadline(); ok && time.Now().Add(d).After(deadline) {
-				return 0, fmt.Errorf("%w: Retry-After of %v", errRetryAfterPastDeadline, d)
-			}
-			return d, nil
-		}
+		retryAfter = resp.Header.Get("Retry-After")
 	}
-	return c.backoff(attempt), nil
+	return retryWait(ctx, c.backoffBase, retryAfter, attempt)
+}
+
+// retryWait returns the wait before retry number attempt: the Retry-After header value when it parses, as long as it ends before ctx's deadline (otherwise errRetryAfterPastDeadline), else backoffDelay.
+func retryWait(ctx context.Context, base time.Duration, retryAfter string, attempt int) (time.Duration, error) {
+	if d, err := parseRetryAfter(retryAfter); err == nil {
+		if deadline, ok := ctx.Deadline(); ok && time.Now().Add(d).After(deadline) {
+			return 0, fmt.Errorf("%w: Retry-After of %v", errRetryAfterPastDeadline, d)
+		}
+		return d, nil
+	}
+	return backoffDelay(base, attempt), nil
 }
 
 // waitForRateLimit blocks until the shared limiter allows another request or ctx is done.

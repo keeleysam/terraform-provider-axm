@@ -83,7 +83,7 @@ func assertionFor(t *testing.T, audience string) string {
 	return signed
 }
 
-func postToken(t *testing.T, s *fakeapple.Server, assertion string) (int, map[string]any) {
+func postTokenRaw(t *testing.T, s *fakeapple.Server, assertion string) *http.Response {
 	t.Helper()
 	form := url.Values{
 		"grant_type":            {"client_credentials"},
@@ -96,6 +96,12 @@ func postToken(t *testing.T, s *fakeapple.Server, assertion string) (int, map[st
 	if err != nil {
 		t.Fatal(err)
 	}
+	return resp
+}
+
+func postToken(t *testing.T, s *fakeapple.Server, assertion string) (int, map[string]any) {
+	t.Helper()
+	resp := postTokenRaw(t, s, assertion)
 	defer func() { _ = resp.Body.Close() }()
 	var body map[string]any
 	if err := json.UnmarshalRead(resp.Body, &body); err != nil {
@@ -523,5 +529,33 @@ func TestFakeAuthAndPagination(t *testing.T) {
 	reqs := s.Requests()
 	if last := reqs[len(reqs)-1]; last.Method != http.MethodGet || last.Path != "/v1/orgDevices" {
 		t.Errorf("last request = %+v", last)
+	}
+}
+
+func TestFakeThrottleTokens(t *testing.T) {
+	s := fakeapple.New(t)
+	s.ThrottleTokens(2, "7")
+	assertion := assertionFor(t, "https://account.apple.com/auth/oauth2/v2/token")
+
+	for i := range 2 {
+		resp := postTokenRaw(t, s, assertion)
+		var body map[string]any
+		_ = json.UnmarshalRead(resp.Body, &body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") != "7" ||
+			body["error"] != "invalid_request" || body["error_description"] != "Too many requests" {
+			t.Errorf("throttled request %d: %d Retry-After=%q %v", i, resp.StatusCode, resp.Header.Get("Retry-After"), body)
+		}
+	}
+	if status, body := postToken(t, s, assertion); status != http.StatusOK || body["access_token"] == nil {
+		t.Errorf("request after the throttle: %d %v, want 200 with a token", status, body)
+	}
+	if got := s.TokenRequests(); got != 3 {
+		t.Errorf("TokenRequests = %d, want 3", got)
+	}
+
+	s.ThrottleTokens(1, "")
+	if resp := postTokenRaw(t, s, assertion); resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") != "" {
+		t.Errorf("throttle without retryAfter: %d Retry-After=%q", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
 }

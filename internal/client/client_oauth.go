@@ -24,7 +24,15 @@ const (
 	audienceURL        = "https://account.apple.com/auth/oauth2/v2/token"
 	assertionLifetime  = 5 * time.Minute
 	tokenRefreshBuffer = 5 * time.Minute
+
+	// maxTokenRetries is how many times a 429 from the token endpoint is retried, so a fetch makes at most 1 + maxTokenRetries requests.
+	maxTokenRetries = 5
+	// tokenRetryCeiling bounds the total time of one token fetch, retries and waits included, when the caller's context has no deadline of its own.
+	tokenRetryCeiling = 5 * time.Minute
 )
+
+// errTokenRateLimited is returned once a token fetch has given up on a rate limited token endpoint.
+var errTokenRateLimited = errors.New("Apple's token endpoint is rate limiting this API account (HTTP 429 Too many requests); wait a few minutes and retry. Each provider process fetches its own token, so many Terraform runs in a short time can trigger this.")
 
 // ClientConfig holds the credentials and settings required to authenticate with the Apple API.
 type ClientConfig struct {
@@ -61,6 +69,9 @@ type appleTokenSource struct {
 	httpClient *http.Client
 	logger     Logger
 	now        func() time.Time
+
+	// backoffBase is the initial token retry backoff, shared with the API retries; zero means initialBackoff.
+	backoffBase time.Duration
 
 	mu    sync.Mutex
 	token *oauth2.Token
@@ -113,15 +124,52 @@ func (s *appleTokenSource) invalidate(stale *oauth2.Token) {
 	}
 }
 
-// fetchToken signs a new client assertion and exchanges it for an access token. The caller must hold s.mu.
+/*
+fetchToken exchanges a freshly signed client assertion for an access token, retrying while the token endpoint answers 429. The caller must hold s.mu, so concurrent callers share one fetch and never send token requests in parallel.
+
+Apple rate limits the token endpoint per API account (about 20 tokens in 5 minutes), so only 429 is retried: up to maxTokenRetries times with the backoff the API retries use, honoring Retry-After. Retrying stops early when the next wait would pass ctx's deadline, and a ctx without a deadline gets tokenRetryCeiling. Token requests deliberately bypass the API rate limiter.
+*/
 func (s *appleTokenSource) fetchToken(ctx context.Context) (*oauth2.Token, error) {
 	if s.logger != nil {
 		s.logger.LogAuth(ctx, "Requesting new access token", nil)
 	}
 
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, tokenRetryCeiling)
+		defer cancel()
+	}
+
+	for attempt := 0; ; attempt++ {
+		token, retryAfter, err := s.requestToken(ctx)
+		if !errors.Is(err, errTokenRateLimited) {
+			return token, err
+		}
+		if attempt >= maxTokenRetries {
+			return nil, err
+		}
+
+		delay, waitErr := retryWait(ctx, s.backoffBase, retryAfter, attempt+1)
+		if waitErr != nil {
+			return nil, err
+		}
+		if s.logger != nil {
+			s.logger.LogAuth(ctx, "Token endpoint rate limited the request, retrying", map[string]any{
+				"delay_secs": delay.Seconds(),
+				"attempt":    attempt + 1,
+			})
+		}
+		if waitErr := waitWithContext(ctx, delay); waitErr != nil {
+			return nil, fmt.Errorf("%w (while waiting to retry: %w)", err, waitErr)
+		}
+	}
+}
+
+// requestToken makes one token request with a new client assertion. A 429 returns errTokenRateLimited and the response's Retry-After header value.
+func (s *appleTokenSource) requestToken(ctx context.Context) (*oauth2.Token, string, error) {
 	assertion, err := s.createClientAssertion()
 	if err != nil {
-		return nil, fmt.Errorf("failed to create client assertion: %w", err)
+		return nil, "", fmt.Errorf("failed to create client assertion: %w", err)
 	}
 
 	data := url.Values{}
@@ -133,27 +181,31 @@ func (s *appleTokenSource) fetchToken(ctx context.Context) (*oauth2.Token, error
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.tokenURL, strings.NewReader(data.Encode()))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create token request: %w", err)
+		return nil, "", fmt.Errorf("failed to create token request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := s.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("token request failed: %w", err)
+		return nil, "", fmt.Errorf("token request failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, resp.Header.Get("Retry-After"), errTokenRateLimited
+	}
 
 	if resp.StatusCode != http.StatusOK {
 		var apiErr AuthErrorResponse
 		if err := json.UnmarshalRead(resp.Body, &apiErr); err != nil {
-			return nil, fmt.Errorf("token request failed with status %d", resp.StatusCode)
+			return nil, "", fmt.Errorf("token request failed with status %d", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("token request failed: %s - %s", apiErr.Error, apiErr.ErrorDescription)
+		return nil, "", fmt.Errorf("token request failed: %s - %s", apiErr.Error, apiErr.ErrorDescription)
 	}
 
 	var tokenResp TokenResponse
 	if err := json.UnmarshalRead(resp.Body, &tokenResp); err != nil {
-		return nil, fmt.Errorf("failed to parse token response: %w", err)
+		return nil, "", fmt.Errorf("failed to parse token response: %w", err)
 	}
 
 	token := &oauth2.Token{
@@ -168,7 +220,7 @@ func (s *appleTokenSource) fetchToken(ctx context.Context) (*oauth2.Token, error
 		})
 	}
 
-	return token, nil
+	return token, "", nil
 }
 
 // createClientAssertion generates a signed JWT client assertion for Apple's OAuth endpoint, valid for assertionLifetime.

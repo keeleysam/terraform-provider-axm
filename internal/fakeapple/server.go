@@ -63,6 +63,9 @@ type Server struct {
 	requests []Request
 	tokens   map[string]bool
 
+	tokenThrottle   int
+	tokenRetryAfter string
+
 	mdmServers     map[string]*mdmServer
 	mdmServerOrder []string
 
@@ -141,6 +144,19 @@ func (s *Server) CountRequests(method, pathPrefix string) int {
 	return n
 }
 
+// TokenRequests counts the requests the token endpoint has received, throttled ones included.
+func (s *Server) TokenRequests() int {
+	return s.CountRequests(http.MethodPost, tokenPath)
+}
+
+// ThrottleTokens makes the next n token requests fail the way Apple's token endpoint does once an API account asks for too many tokens: HTTP 429 with {"error":"invalid_request","error_description":"Too many requests"} and, when retryAfter is not empty, a Retry-After header with that value.
+func (s *Server) ThrottleTokens(n int, retryAfter string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tokenThrottle = n
+	s.tokenRetryAfter = retryAfter
+}
+
 // PrivateKeyPEM returns a freshly generated P-256 private key in PEM form, the shape of the key Apple issues for API accounts. The fake accepts assertions signed by any key.
 func PrivateKeyPEM(t testing.TB) string {
 	t.Helper()
@@ -185,8 +201,16 @@ func (s *Server) requireToken(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// token implements Apple's client-credentials token endpoint. It checks the form fields and the assertion's header and claims (alg ES256, kid, aud, sub) but not its signature, so any well-formed ES256 assertion is accepted.
+// token implements Apple's client-credentials token endpoint. Requests queued by ThrottleTokens get a 429 first. Otherwise it checks the form fields and the assertion's header and claims (alg ES256, kid, aud, sub) but not its signature, so any well-formed ES256 assertion is accepted.
 func (s *Server) token(w http.ResponseWriter, r *http.Request) {
+	if s.tokenThrottle > 0 {
+		s.tokenThrottle--
+		if s.tokenRetryAfter != "" {
+			w.Header().Set("Retry-After", s.tokenRetryAfter)
+		}
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "invalid_request", "error_description": "Too many requests"})
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		writeOAuthError(w, "invalid_request")
 		return

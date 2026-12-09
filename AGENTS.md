@@ -37,9 +37,10 @@ For tests only (not user-facing): `AXM_API_BASE_URL` overrides the scope's API b
 ## API rate limits & retry
 
 - GET: ~20 req/min, POST: ~10 req/hr (undocumented by Apple)
-- One rate limiter per client, shared by all requests: `max_requests_per_second` / `AXM_MAX_REQUESTS_PER_SECOND`, default 10 (burst 10, starting empty). The token request is not rate limited.
+- One rate limiter per client, shared by all requests: `max_requests_per_second` / `AXM_MAX_REQUESTS_PER_SECOND`, default 10 (burst 10, starting empty). Token requests bypass it.
 - GET, PUT, PATCH and DELETE retry on 429, 500, 502, 503, 504 and transport errors; POST retries only on 429. Up to 5 retries.
 - Backoff is 2s doubling to 30s with ±20% jitter. On 429, `Retry-After` is honored unless it would pass the request context's deadline, in which case the error is returned at once.
+- Token endpoint: Apple returns 429 `{"error":"invalid_request","error_description":"Too many requests"}` after about 20 tokens in 5 minutes per API account (the throttle lasted over 10 minutes), and every provider process fetches its own token. The token fetch retries 429 only, up to 5 times with the same backoff (±20% jitter) and `Retry-After`, never past the context deadline, with a 5 minute ceiling when there is none, and then fails with a message explaining the throttle. Retries happen inside the single-flight fetch. Fake: `ThrottleTokens(n, retryAfter)` and `TokenRequests()`.
 - A 401 drops the cached access token and retries once with a fresh one.
 - Non-2xx responses become `*client.APIError`; check 404 and 409 with `client.IsNotFound` / `client.IsConflict`, never by matching error strings.
 

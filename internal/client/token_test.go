@@ -10,12 +10,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/neilmartin83/terraform-provider-axm/internal/fakeapple"
 )
 
 // tokenEndpoint is an httptest OAuth token endpoint that counts requests and hands out a distinct access token each time.
@@ -234,5 +237,135 @@ func TestDoRequestSetsBearerToken(t *testing.T) {
 	}
 	if got := endpoint.requests.Load(); got != 1 {
 		t.Fatalf("expected one token request shared by both API calls, got %d", got)
+	}
+}
+
+// newFakeTokenClient returns a client whose token endpoint is the fake's, with a 5 ms backoff base so retry tests don't wait the real 2 seconds.
+func newFakeTokenClient(t *testing.T, s *fakeapple.Server, scope string) *Client {
+	t.Helper()
+	c, err := New(ClientOptions{
+		BaseURL:     s.URL,
+		TokenURL:    s.TokenURL,
+		TeamID:      "BUSINESSAPI.fake-team",
+		ClientID:    "BUSINESSAPI.fake-client",
+		KeyID:       "fake-key",
+		Scope:       scope,
+		PrivateKey:  fakeapple.PrivateKeyPEM(t),
+		backoffBase: 5 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("New returned error: %v", err)
+	}
+	return c
+}
+
+func TestTokenRetriesOn429(t *testing.T) {
+	s := fakeapple.New(t)
+	s.ThrottleTokens(2, "")
+	c := newFakeTokenClient(t, s, "business.api")
+
+	tok, err := c.tokenSource.Token(context.Background())
+	if err != nil {
+		t.Fatalf("Token returned error: %v", err)
+	}
+	if tok.AccessToken == "" {
+		t.Error("expected an access token")
+	}
+	if got := s.TokenRequests(); got != 3 {
+		t.Errorf("expected 3 token requests (2 throttled, 1 success), got %d", got)
+	}
+}
+
+func TestTokenHonorsRetryAfter(t *testing.T) {
+	s := fakeapple.New(t)
+	s.ThrottleTokens(1, "1")
+	c := newFakeTokenClient(t, s, "business.api")
+
+	start := time.Now()
+	if _, err := c.tokenSource.Token(context.Background()); err != nil {
+		t.Fatalf("Token returned error: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < time.Second {
+		t.Errorf("expected Token to wait at least the 1s Retry-After, took %v", elapsed)
+	}
+	if got := s.TokenRequests(); got != 2 {
+		t.Errorf("expected 2 token requests, got %d", got)
+	}
+}
+
+func TestTokenGivesUpWithClearError(t *testing.T) {
+	s := fakeapple.New(t)
+	s.ThrottleTokens(10, "")
+	c := newFakeTokenClient(t, s, "business.api")
+
+	_, err := c.tokenSource.Token(context.Background())
+	if err == nil {
+		t.Fatal("expected an error once retries ran out")
+	}
+	const want = "Apple's token endpoint is rate limiting this API account (HTTP 429 Too many requests); wait a few minutes and retry. Each provider process fetches its own token, so many Terraform runs in a short time can trigger this."
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("expected error to contain %q, got %q", want, err)
+	}
+	if got := s.TokenRequests(); got != 6 {
+		t.Errorf("expected 6 token requests (1 + 5 retries), got %d", got)
+	}
+}
+
+func TestTokenRespectsDeadlineDuring429(t *testing.T) {
+	s := fakeapple.New(t)
+	s.ThrottleTokens(10, "30")
+	c := newFakeTokenClient(t, s, "business.api")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	_, err := c.tokenSource.Token(ctx)
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("expected Token to return within 1s, took %v", elapsed)
+	}
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if !errors.Is(err, context.DeadlineExceeded) && !strings.Contains(err.Error(), "rate limiting this API account") {
+		t.Errorf("expected a context error or the rate-limit error, got %v", err)
+	}
+	if got := s.TokenRequests(); got != 1 {
+		t.Errorf("expected the 30s Retry-After to stop retries after 1 request, got %d", got)
+	}
+}
+
+func TestTokenNoRetryOn400(t *testing.T) {
+	s := fakeapple.New(t)
+	c := newFakeTokenClient(t, s, "bogus.scope")
+
+	_, err := c.tokenSource.Token(context.Background())
+	if err == nil {
+		t.Fatal("expected the fake to reject the unknown scope")
+	}
+	if strings.Contains(err.Error(), "rate limiting") {
+		t.Errorf("a 400 must not be reported as rate limiting: %v", err)
+	}
+	if got := s.TokenRequests(); got != 1 {
+		t.Errorf("expected a non-429 error not to be retried, got %d token requests", got)
+	}
+}
+
+func TestTokenRetriesAreSingleFlight(t *testing.T) {
+	s := fakeapple.New(t)
+	s.ThrottleTokens(2, "")
+	c := newFakeTokenClient(t, s, "business.api")
+
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() {
+			if _, err := c.tokenSource.Token(context.Background()); err != nil {
+				t.Errorf("Token returned error: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	if got := s.TokenRequests(); got != 3 {
+		t.Errorf("expected concurrent callers to share one retried fetch (3 requests), got %d", got)
 	}
 }
